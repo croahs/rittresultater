@@ -1134,19 +1134,6 @@
    "own_id": "r20773"
   },
   {
-   "eq": 355416,
-   "name": "Bjørn Austerå",
-   "club": "",
-   "candidates": [
-    {
-     "id": "r309",
-     "club": "Bryne Cykleklubb"
-    }
-   ],
-   "id": null,
-   "own_id": "r21290"
-  },
-  {
    "eq": 557773,
    "name": "Bjørn Berntsen",
    "club": "Sykkelsport AS",
@@ -2590,19 +2577,6 @@
    "own_id": "r23250"
   },
   {
-   "eq": 465089,
-   "name": "Fredrik Hatlestad",
-   "club": "SCC",
-   "candidates": [
-    {
-     "id": "r9123",
-     "club": "Tasta & Omegn Sykkel Klubb"
-    }
-   ],
-   "id": null,
-   "own_id": "r25257"
-  },
-  {
    "eq": 514213,
    "name": "Fredrik Jomaas",
    "club": "",
@@ -3700,19 +3674,6 @@
    "own_id": "r21428"
   },
   {
-   "eq": 373077,
-   "name": "Henrik Schwalb",
-   "club": "",
-   "candidates": [
-    {
-     "id": "r13337",
-     "club": "Stavanger SK"
-    }
-   ],
-   "id": null,
-   "own_id": "r20845"
-  },
-  {
    "eq": 349226,
    "name": "Hildegunn Solli",
    "club": "ABB",
@@ -4782,19 +4743,6 @@
    "own_id": "r24585"
   },
   {
-   "eq": 114727,
-   "name": "Jostein Follesø",
-   "club": "",
-   "candidates": [
-    {
-     "id": "r8312",
-     "club": "Solland"
-    }
-   ],
-   "id": null,
-   "own_id": "r20757"
-  },
-  {
    "eq": 107817,
    "name": "Jostein Merkesdal",
    "club": "",
@@ -5390,19 +5338,6 @@
    "own_id": "r24650"
   },
   {
-   "eq": 345019,
-   "name": "Knut Arve Melhus",
-   "club": "Bryne CK / Bryne CK express lag",
-   "candidates": [
-    {
-     "id": "r22644",
-     "club": "Ryfylke SK"
-    }
-   ],
-   "id": null,
-   "own_id": "r24495"
-  },
-  {
    "eq": 6601266,
    "name": "Knut Martens",
    "club": "Vetco Gray Scandinavia AS",
@@ -5994,19 +5929,6 @@
    "own_id": "r24233"
   },
   {
-   "eq": 290304,
-   "name": "Mari Stokkeland",
-   "club": "Ganddal IL",
-   "candidates": [
-    {
-     "id": "r1491",
-     "club": "Bryne CK"
-    }
-   ],
-   "id": null,
-   "own_id": "r21209"
-  },
-  {
    "eq": 3786801,
    "name": "Mari Sørheim",
    "club": "Bogafjell Sykleklubb",
@@ -6217,19 +6139,6 @@
    ],
    "id": null,
    "own_id": "r20781"
-  },
-  {
-   "eq": 2973579,
-   "name": "Mikal Isdal",
-   "club": "FOCC",
-   "candidates": [
-    {
-     "id": "r16143",
-     "club": "Fevik & Omegn Cykle Club"
-    }
-   ],
-   "id": null,
-   "own_id": "r23269"
   },
   {
    "eq": 354665,
@@ -6992,19 +6901,6 @@
    ],
    "id": null,
    "own_id": "r27321"
-  },
-  {
-   "eq": 369168,
-   "name": "Per Eskeland",
-   "club": "Kristiansands CK",
-   "candidates": [
-    {
-     "id": "r13049",
-     "club": "Gjerstad IL Sykkelgruppe"
-    }
-   ],
-   "id": null,
-   "own_id": "r21366"
   },
   {
    "eq": 4233433,
@@ -9946,19 +9842,6 @@
    "own_id": "r24811"
   },
   {
-   "eq": 374614,
-   "name": "Torjus Idland",
-   "club": "",
-   "candidates": [
-    {
-     "id": "r8975",
-     "club": "Figgjo IL - Skiskyting"
-    }
-   ],
-   "id": null,
-   "own_id": "r20850"
-  },
-  {
    "eq": 2979411,
    "name": "Torjus Kolnes",
    "club": "eplemostgutta",
@@ -9970,19 +9853,6 @@
    ],
    "id": null,
    "own_id": "r22912"
-  },
-  {
-   "eq": 4765670,
-   "name": "Tormod Bryn",
-   "club": "",
-   "candidates": [
-    {
-     "id": "r17121",
-     "club": "Stvg"
-    }
-   ],
-   "id": null,
-   "own_id": "r20883"
   },
   {
    "eq": 814512,

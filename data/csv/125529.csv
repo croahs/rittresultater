@@ -1,6 +1,5 @@
 Race,Placement in class,Overall placement,Percentile in class,Overall percentile,Average speed (km/h),Date,Average Power,Normalized Power,"Class participants (not officials or DNS, DNF included)","Overall participants (not officials or DNS, DNF included)",Type,Time,% behind winner,Distance (km),Elevation gain (m),Climbing per km,Class winner,Age class,Age class placement,Age class participants,UCI class,UCI class placement,UCI class participants,Turritt,EQ Timing,raceresult,intervals.icu activity,Match note
 Ungdommens Nordsjøritt 2012,2,2,3.17,3.17,33.0,09.06.12,,,63,63,Gravel,00:54:32,0,30.0,,,00:54:27,,,,,,,https://turritt.com/index.php?Turritt=1792&page=resultat&current=2&su=2,,,,new from Turritt
-Rogaland tredagers,5,5,23.81,23.81,,17.06.12,,,21,21,TT,00:37:33,0,,,,00:37:29,M15-16,18,21,,,,,https://live.eqtiming.com/1032#result,,,new from EQ Timing
 CCC 2012-2 (CC Elite) 2012,8,8,61.54,61.54,13.6,18.11.12,,,13,13,MTB,01:06:08,11,15.0,,,00:59:22,,,,,,,https://turritt.com/index.php?Turritt=1846&page=resultat&current=2&su=2,,,,new from Turritt
 CCC 2012-4 (CC Sport) 2013,3,3,37.50,37.50,16.3,27.01.13,,,8,8,MTB,00:40:02,12,10.9,,,00:35:42,,,,,,,https://turritt.com/index.php?Turritt=1881&page=resultat&current=2&su=2,,,,new from Turritt
 Mairittet 2013,10,10,3.40,3.40,,01.05.13,,,294,294,Road,01:40:24,1,,,,01:39:49,M 17-19,1,4,,,,,https://live.eqtiming.com/2774#result,,,new from EQ Timing
@@ -9,6 +8,7 @@ Garborgriket Rundt 2013,183,183,12.54,12.54,31.1,20.05.13,,,1459,1459,Gravel,02:
 KCC Lagtempoen 2013,6,6,15.00,15.00,42.7,29.05.13,,,40,40,TTT,00:54:48,8,39.0,,,00:50:55,,,,,,,https://turritt.com/index.php?Turritt=1930&page=resultat&current=2&su=2,,,,new from Turritt
 Nordsjørittet 2013,302,302,3.35,3.35,28.1,08.06.13,,,9014,9014,Gravel,03:14:38,14,91.0,,,02:50:31,M17-18,1,4,,,,,,,,placings from ultimate (was Turritt)
 Tønsberg 4dagers,40,40,49.38,49.38,,01.08.13,,,81,81,Road,00:01:19,14,,,,00:01:09,M Junior,40,81,,,,,https://live.eqtiming.com/3012#result,,,new from EQ Timing
+Tønsberg 4D 3. etappe,70,70,92.11,92.11,,03.08.13,,,76,76,Road,03:46:31,26,,,,03:00:09,M Junior,70,76,,,,,https://live.eqtiming.com/3491#result,,,new from EQ Timing
 Tønsberg 4D 4. etappe,51,51,68.00,68.00,,04.08.13,,,75,75,Road,00:10:53,11,,,,00:09:47,M Junior,51,75,,,,,https://live.eqtiming.com/3494#result,,,new from EQ Timing
 Aarbakkerittet Lysebotn - Bryne 2013,38,38,8.09,8.09,33.7,10.08.13,,,470,470,Road,04:12:34,8,142.0,,,03:53:43,,,,,,,https://turritt.com/index.php?Turritt=1967&page=resultat&current=2&su=2,,,,new from Turritt
 Tour des Fjords Classic 2013,38,38,9.97,9.97,36.7,18.08.13,,,381,381,Road,04:08:28,2,152.0,,,04:03:17,,,,,,,https://turritt.com/index.php?Turritt=1974&page=resultat&current=2&su=2,,,,new from Turritt
@@ -42,6 +42,7 @@ Jærtrillen 2016,22,22,11.76,11.76,40.5,08.05.16,,,187,187,Road,01:58:23,1,80.0,
 Øster Hus Cupen 1 GATERITT,5,5,41.67,41.67,,11.05.16,,,12,12,Road,00:42:07,2,,,,00:41:09,M Senior,5,12,,,,,https://live.eqtiming.com/22575#result,,,new from EQ Timing
 Garborgriket Rundt 2016,14,14,1.50,1.50,33.3,21.05.16,,,933,933,Gravel,02:27:33,2,82.0,,,02:25:18,,,,,,,https://turritt.com/index.php?Turritt=2374&page=resultat&current=2&su=2,,,,new from Turritt
 Haugesund - Sauda 2016,7,7,1.89,1.89,40.7,28.05.16,,,371,371,Road,02:37:51,1,107.0,,,02:36:19,M20-29,6,40,,,,,https://live.eqtiming.com/20936#result,,,placings from eqtiming (was Turritt)
+"Regionsmesterskap Sør, Tempo",11,11,73.33,73.33,,04.06.16,,,15,15,TT,00:29:46,9,,,,00:27:21,M Senior,11,15,,,,,https://live.eqtiming.com/25356#result,,,new from EQ Timing
 "Regionsmesterskap Sør, Fellesstart",10,10,45.45,45.45,,05.06.16,,,22,22,Road,02:38:17,5,,,,02:31:20,M Senior,10,22,,,,,https://live.eqtiming.com/25365#result,,,new from EQ Timing
 SSK Rankingritt Jun/Sen,37,37,43.53,43.53,,11.06.16,,,85,85,Road,00:57:23,0,,,,00:57:23,M Senior,37,85,,,,,https://live.eqtiming.com/21234#result,,,new from EQ Timing
 Mississippiskogen MTB 2016,16,16,61.54,61.54,8.2,17.08.16,,,26,26,MTB,00:55:50,34,7.6,,,00:41:40,,,,,,,https://turritt.com/index.php?Turritt=2459&page=resultat&current=2&su=2,,,,new from Turritt
