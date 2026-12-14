@@ -5,7 +5,7 @@ import type { Athlete } from "./data";
 import { TimerSources } from "./sources";
 
 /* Riders rebuilt from the shared result lists only have the races the site already covers.
-   The button asks for the rest; the weekly data job fetches it later, never during the visit. */
+   The button asks for the rest; the fetch-queue job (every two hours) fetches it later, never during the visit. */
 export default function MoreRaces({ a, rivals }: { a: Athlete; rivals?: "some" | "none" }) {
   const [h, setH] = useState<HistoryState | null>(null);
   const [busy, setBusy] = useState(false);
