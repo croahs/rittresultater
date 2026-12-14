@@ -78,21 +78,11 @@ def fold(name):
 
 
 def eq_id_for(name):
-    """The rider's EQ Timing id when exactly one profile has exactly this name, else None."""
-    try:
-        hits = eqtiming._get("Participant/Search", query=name)
-    except Exception:
-        return None
+    """The rider's EQ Timing id when exactly one profile has exactly this name, else None.
+    A search that fails raises: the rider built without their EQ id would miss those races for good."""
+    hits = eqtiming._get("Participant/Search", query=name)
     same = [p["UID"] for p in hits if fold(f"{p['Fornavn']} {p['Etternavn']}") == fold(name)]
     return same[0] if len(same) == 1 else None
-
-
-def ssk_name_for(name):
-    """The rider's name in the SSK Cup lists on raceresult, when it is there."""
-    try:
-        return sskcup.name_for(name)
-    except Exception:
-        return None
 
 
 def finish(req_id, status, note):
@@ -225,6 +215,7 @@ def main():
                 raise Skip("skipped", "ugyldig forespørsel")
             if site_id in known or rider.get("rid") in known:
                 raise Skip("done", "følges allerede")
+            ssk = sskcup.name_for(rider["name"])  # the rider's name in the SSK Cup lists, when there
         except Skip as s:
             finish(req["id"], *s.args)
             continue
@@ -233,7 +224,6 @@ def main():
             finish(req["id"], "failed", "Tidtakeren svarte ikke. Prøv igjen senere.")
             continue
         d1("UPDATE fetch_requests SET status = 'running' WHERE id = ?", req["id"])
-        ssk = ssk_name_for(rider["name"])
         if ssk:
             rider["ssk_cup"] = {"name": ssk}
         conf["riders"].append(rider)

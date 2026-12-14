@@ -55,10 +55,12 @@ def kermesse_rows(rider, log):
     share of the field beaten or a head-to-head would be made up."""
     if not rider.get("eq_id"):
         return []
+    # Only fetch_queue's cap on new lists per request is skipped; any other failure fails the
+    # build, since the history is fetched live and a run without it would drop the rows.
     try:
         ks = eqtiming.points_races(int(rider["eq_id"]), int(rider.get("since") or 0), rider.get("eq_points_events") or ())
-    except Exception as e:
-        log(f"{rider['id']}: EQ Timing points races skipped: {e}")
+    except eqtiming.BudgetSpent as e:
+        log(f"{rider['id']}: EQ Timing points races skipped, list budget spent ({e})")
         return []
     rows = []
     for k in ks:
@@ -184,7 +186,15 @@ def points_json(rider, r):
 
 
 def run_rider(rider, log):
+    # Everything is fetched before anything is written, so a source that fails leaves no files.
     rows, changes = build.build_rider(rider, log)
+    points = []
+    if rider.get("ssk_cup"):
+        icu = build.intervals_client(rider)
+        points = (sskcup.main(rider, icu, log) if icu else None)
+        if points is None:  # no key this run: keep what we had, else placings from the lists
+            points = [r for r in read_csv(points_csv(rider)) if not r.get("EQ Timing")] or sskcup.list_rows(rider, log)
+    points = points + kermesse_rows(rider, log)
     # Keep last run's watts for rides we couldn't read this time (no key in this run).
     prev_rows = read_csv(rider_csv(rider))
     prev_by_race = {(r["Date"], r["Race"]): r for r in prev_rows}
@@ -205,13 +215,6 @@ def run_rider(rider, log):
     if rider.get("report") and rider.get("sheet"):
         build.write_report(changes, os.path.join(HERE, rider["report"]))
 
-    points = []
-    if rider.get("ssk_cup"):
-        icu = build.intervals_client(rider)
-        points = (sskcup.main(rider, icu, log) if icu else None)
-        if points is None:  # no key this run: keep what we had, else placings from the lists
-            points = [r for r in read_csv(points_csv(rider)) if not r.get("EQ Timing")] or sskcup.list_rows(rider, log)
-    points = points + kermesse_rows(rider, log)
     if points:
         # Keep last run's watts for kermesse rides we couldn't read this time (no key in this run).
         prev = {(r["Race"], r["Date"]): r for r in read_csv(points_csv(rider))}
