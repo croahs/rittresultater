@@ -36,7 +36,7 @@ OWN_DISTANCE = re.compile(r"senior|junior|jr\b|^[mkgj]\s?-?(6-9|10|11-12|13-14|1
 # so an age is looked for anywhere in the name, not only as the whole name. Tuned on the 3,892
 # class and group names of the harvested EQ and raceresult lists (2008-2026); tests/test_core.py
 # holds the cases, adult ones included. A class says nothing of age when it has no age in it (Trim,
-# Turklasse, Aldersbestemt menn 40-44 is adult), so such rows stay.
+# Turklasse, Aldersbestemt menn 40-44 is adult), so such rows stay, unless their stage is youth (is_youth_row).
 _KID = r"(?:g|j|gutter|gutt|gutar|jenter?|boys|girls)"
 _KIDS = re.compile(
     rf"^{_KID}(?:\s*(?:/|og|&)\s*{_KID})?$"                      # a boys' or girls' class with no age: G, G/J
@@ -59,7 +59,10 @@ _RANGE_NOT_AGE = re.compile(r"(?:pulje|startnr\.?|nr\.?|kl\.?|etappe|stage|heat|
                             r"\bcat\.?)(?:\s*[:\-–])?\s*$", re.I)  # what a bare range after these counts: "Pulje 1-4", "kl. 10-12"
 _CLASS_RANGE = re.compile(_CLASS + r"(\d{1,2})" + _SEP + r"(\d{1,2})" + _NOT_AGE, re.I)  # "M15/16", "Menn 11-12"
 _CLASS_AGE = re.compile(_CLASS + r"(\d{1,2})" + _NOT_AGE + _OPEN + r"(?!" + _SEP + r"\d)", re.I)  # "M10", "K 9"
-_BORN = re.compile(_CLASS + r"((?:19|20)\d\d)(?!\d)", re.I)  # a class by year of birth: "G2003", "Gutter 2010"
+_BORN = re.compile(_CLASS + r"((?:19|20)\d\d)(?:" + _SEP + r"((?:19|20)\d\d))?(?!\d)", re.I)  # "G2003", "G2003-2004"
+_BORN_RANGE = re.compile(r"(?<![\d.,:/])((?:19|20)\d\d)" + _SEP + r"((?:19|20)\d\d)(?!\d)")  # "Rakettlaget 2013-2014"
+# A class that names an age or an adult category; one that doesn't (Trim, Familie, none) takes its stage's.
+_AGE_WORD = re.compile(r"\d|junior|jr\b|senior|elite|master|sport|para|mosjon|ekspress|herre|dame|menn|mann\b|kvinne", re.I)
 _YEARS = re.compile(r"(?<![\d.,:])(\d{1,2})\s*år(?!s)(?!\s*\+)(?!\s*(?:og|eller)\s+(?:eldre|over|oppover|opp\b))",
                     re.I)  # "10 år", "15/16 år" (not "fra 16 år", "13 år +")
 _FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|(?<!\d)(?<!\d\s)\bmin\.?|\bminimum|\baldersgrense)"
@@ -71,8 +74,8 @@ def is_youth(age_class, year=None):
     10-99 excepted, they mix every age like Trim), one age of 6 to 16 after a class letter or word
     (M1-M5 and K1-K4 are adult categories), an age in years under 17, U16 or "under 13", a school
     year, or a kids' word (barn, rekrutt, ungdom, mini, rookie). Juniors (17-18) are not youth.
-    A class by year of birth ("G2003") counts by the age turned in the race year; without the year, only
-    a boys' or girls' code with a birth year (G, J, Gutter, Jenter) does, as a kids' class."""
+    A class by year of birth ("G2003", "G2003-2004") counts by the age the youngest turns in the race
+    year; without the year, any class with a birth year counts (none in the data is an adult class)."""
     s = (age_class or "").strip()
     if not s:
         return False
@@ -84,18 +87,25 @@ def is_youth(age_class, year=None):
     return any(int(m.group(1)) < 17 and not _FROM.search(s[:m.start()]) for m in _YEARS.finditer(s))
 
 
-def is_youth_name(name):
+def is_youth_row(cls, stage, year=None):
+    """A row of a rider under 17: by its class, or by its stage ("Barneritt", "Mosjøen Sti 6-9år") when
+    the class names neither an age nor an adult category (Trim, Familie, an empty class)."""
+    return is_youth(cls, year) or (not _AGE_WORD.search(cls or "") and is_youth(stage, year))
+
+
+def is_youth_name(name, year=None):
     """True when a raceresult list name says youth in one of its "|" parts: in words (Ungdom, barn,
     Gutter) or as a class (U16, M15-16, M10). Bare numbers in a list name are menu numbers, dates and
     rounds, not ages, so bare ranges and years don't count."""
-    return any(_named_youth(p.strip()) for p in (name or "").split("|"))
+    return any(_named_youth(p.strip()) or _born_youth(p, year) for p in (name or "").split("|"))
 
 
 def _born_youth(s, year):
-    for m in _BORN.finditer(s):
-        if 0 < year - int(m.group(1)) < 17 if year else re.match(r"[gj]|boys|girls", m.group(0), re.I):
-            return True
-    return False
+    """A birth year after a class letter or word, the youngest of a range; a bare range of years only
+    with the race year, since without it "2013-2014" could be a season."""
+    if any(not year or 0 < year - int(hi or lo) < 17 for lo, hi in _BORN.findall(s)):
+        return True
+    return bool(year) and any(int(lo) <= int(hi) and 0 < year - int(hi) < 17 for lo, hi in _BORN_RANGE.findall(s))
 
 
 def _named_youth(s):

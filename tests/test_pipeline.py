@@ -189,6 +189,12 @@ class TestHarvestYouth(unittest.TestCase):
         self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4, 7, 8])  # J2009 turns 17 in 2026
         self.assertEqual(got["1"]["name"], "Ritt")
 
+    def test_eq_rows_without_an_age_take_their_stage(self):
+        lists = {"1": {"name": "Barneritt", "km": None, "laps": 0, "rows": [[1, "x", "TIME", "Trim"], [2, "x", "TIME", "M40-49"]]},
+                 "2": {"name": "Turritt", "km": None, "laps": 0, "rows": [[3, "x", "TIME", "Trim"]]}}
+        got = harvest.without_youth("eq", lists, 2015)
+        self.assertEqual([r[0] for st in got.values() for r in st["rows"]], [2, 3])
+
     def test_rr_lists_drop_under_17_by_group_class_column_or_birth_year(self):
         fields = ["BIB", "DisplayName", "AGEGROUP.NAMESHORT", "YEAR"]
         lists = {"Resultater": {"fields": fields, "groups": {

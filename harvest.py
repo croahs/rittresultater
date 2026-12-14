@@ -229,14 +229,15 @@ def _rr_youth(group, fields, row, year):
 def without_youth(src, lists, year):
     """One race's lists (eq_event() or rr_event()) without riders under 17. The harvest branch is
     public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache.
-    A row whose class says nothing of age (Trim, an empty class) stays. A list named for youth, in words or
+    A row whose class says nothing of age (Trim, an empty class) stays, unless its EQ stage is named for
+    youth ("Barneritt"; eqtiming.is_youth_row). A list named for youth, in words or
     as a youth class ("02 - Total Ungdom", "Resultater|U16"; never by bare numbers), is dropped whole."""
     if src == "eq":
-        return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3], year)]}
+        return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth_row(r[3], st.get("name"), year)]}
                 for sid, st in lists.items()}
     if src != "rr":
         raise ValueError(f"unknown source: {src}")
-    return {name: {**l, "groups": {g: [] if eqtiming.is_youth_name(name) or not isinstance(rows, list) else
+    return {name: {**l, "groups": {g: [] if eqtiming.is_youth_name(name, year) or not isinstance(rows, list) else
                                    [r for r in rows if not _rr_youth(g, l["fields"], r, year)]
                                    for g, rows in _flat(l["groups"]).items()}}
             for name, l in lists.items()}
