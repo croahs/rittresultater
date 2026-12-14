@@ -320,13 +320,17 @@ function Manage({ a }: { a: Athlete }) {
 
 function SameRace({ a, who }: { a: Athlete; who: string }) {
   const ys = years(a);
+  const [y0, y1] = [ys[ys.length - 2], ys[ys.length - 1]];
+  // Races ridden in both of the last two years: the table compares only those two.
   const pairs = useMemo(() => {
     const by = new Map<string, Result[]>();
     for (const r of a.results) by.set(r.race, [...(by.get(r.race) || []), r]);
-    return [...by.values()].filter((rs) => new Set(rs.map((r) => r.year)).size > 1);
-  }, [a]);
+    return [...by.values()].flatMap((rs) => {
+      const p = rs.find((r) => r.year === y0), b = rs.find((r) => r.year === y1);
+      return p && b ? [{ p, b }] : [];
+    });
+  }, [a, y0, y1]);
   if (!pairs.length) return null;
-  const [y0, y1] = [ys[ys.length - 2], ys[ys.length - 1]];
   const chg = (d: number, unit: string, lowerBetter: boolean) => {
     const r = Math.round(d);
     if (!r) return <span className="chg muted">±0</span>;
@@ -338,15 +342,11 @@ function SameRace({ a, who }: { a: Athlete; who: string }) {
       <div className="card-pad"><h2 className="h-card">Samme ritt, {y0} mot {y1}</h2><p className="note" style={{ margin: "4px 0 0" }}>Ritt {who} har kjørt begge år. Pilen viser om tallet gikk opp eller ned; grønn betyr bedre. Endringer i prosent står i prosentpoeng.</p></div>
       <div className="table-wrap"><table>
         <thead><tr><th>Ritt</th><th>Slått {y0}</th><th>{y1}</th><th>Bak vinner {y0}</th><th>{y1}</th>{a.power && <><th>NP {y0}</th><th>{y1}</th></>}</tr></thead>
-        <tbody>{pairs.map((rs) => {
-          const p = rs.find((r) => r.year === y0), b = rs.find((r) => r.year === y1);
-          if (!p || !b) return null;
-          return (
+        <tbody>{pairs.map(({ p, b }) => (
             <tr key={b.race}><td>{b.race}</td><td>{pct(p.beaten)}</td><td>{pct(b.beaten)}{chg(b.beaten - p.beaten, " poeng", false)}</td>
               <td>{pct(p.behind)}</td><td>{pct(b.behind)}{p.behind != null && b.behind != null && chg(b.behind - p.behind, " poeng", true)}</td>
               {a.power && <><td>{p.np ?? "–"}</td><td>{b.np ?? "–"}{p.np && b.np && chg(b.np - p.np, " W", false)}</td></>}</tr>
-          );
-        })}</tbody>
+        ))}</tbody>
       </table></div>
     </section>
   );
