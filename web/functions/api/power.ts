@@ -1,6 +1,7 @@
 // Race numbers a rider has chosen to save on the site, so they stay after the page is closed.
 //
-//   GET    /api/power?rider=<id>                saved watts (only if the rider shows them) and speed, and the years with GPS clips
+//   GET    /api/power?rider=<id>                saved watts (only if the rider shows them) and speed, and the years with GPS clips;
+//                                                nothing but {pending: true} until the owner is approved (below)
 //   POST   /api/power {key, rider, rows, show}  save avg power, NP, speed and GPS distance per race
 //   PATCH  /api/power {key, rider, show}        show the saved watts to everyone, or hide them again
 //   DELETE /api/power {key, rider}              delete everything that intervals.icu account saved for the rider
@@ -20,6 +21,15 @@
 // Nothing here ever fetches Turritt, EQ Timing or other result sites: that stays in
 // the weekly pipeline. Needs a D1 database bound as DB (docs/DEPLOY.md); without it GET answers
 // {enabled: false} and the page falls back to watts that aren't saved.
+//
+// Approval. Matching names is all a key proves, and anyone can rename their intervals.icu account, so
+// the first account to save for a rider (a new owner row) starts with approved = 0: everything it saves
+// stays hidden from others (GET answers {pending: true}, /api/clip has no tracks) until the site owner
+// approves it in D1. The owner can still save, show, hide and delete meanwhile. Commands (rider id r123):
+//   pending:  SELECT rider_id, athlete_id, saved_at FROM owner WHERE approved = 0 ORDER BY saved_at
+//   approve:  UPDATE owner SET approved = 1 WHERE rider_id = 'r123'
+//   reset:    DELETE FROM power WHERE rider_id = 'r123'; DELETE FROM ride WHERE rider_id = 'r123'; DELETE FROM owner WHERE rider_id = 'r123'
+// each run as: pnpm dlx wrangler d1 execute rittresultater --remote --command "<sql>"
 
 import { BAD_KEY, NO_DB, account, activities, athleteFor, body, bumpGlobal, isRider, json, limitedIp, riderFrom, signToken, tables, type Ctx } from "../../server/lib";
 import { checkKm, checkPower, checkSpeed, type In, type Row } from "../../server/checks";
@@ -32,6 +42,8 @@ export async function onRequestGet(ctx: Ctx) {
   const rider = await riderFrom(ctx, new URL(request.url).searchParams.get("rider"));
   if (!rider) return json({ error: "Ukjent rytter." }, 400);
   await tables(env.DB, ctx);
+  const owner = await env.DB.prepare("SELECT approved FROM owner WHERE rider_id = ?").bind(rider).first<{ approved: number }>();
+  if (owner && !owner.approved) return json({ enabled: true, rows: [], rides: [], clipYears: [], hidden: false, pending: true });
   const [p, r] = await Promise.all([
     // Only rows saved by the account that owns the rider count, so nothing another account left behind shows.
     env.DB.prepare(`SELECT race_key, np, ap, owner.show_power AS shown
@@ -87,7 +99,8 @@ export async function onRequestPost(ctx: Ctx) {
     .bind(b.rider, me.id, b.show === true ? 1 : 0, now).run();
   const claimed = await env.DB.prepare("UPDATE owner SET show_power = ?, saved_at = ? WHERE rider_id = ? AND athlete_id = ?")
     .bind(b.show === true ? 1 : 0, now, b.rider, me.id).run();
-  const current = await env.DB.prepare("SELECT athlete_id FROM owner WHERE rider_id = ?").bind(b.rider).first<{ athlete_id: string }>();
+  // A new owner row starts unapproved (approved = 0, see the top of this file); a re-save leaves approved as it was.
+  const current = await env.DB.prepare("SELECT athlete_id, approved FROM owner WHERE rider_id = ?").bind(b.rider).first<{ athlete_id: string; approved: number }>();
   if (!claimed.meta?.changes || current?.athlete_id !== me.id) {
     return json({ error: "En annen intervals.icu-konto har allerede lagret for denne rytteren. Ta kontakt hvis det er feil." }, 403);
   }
@@ -103,7 +116,7 @@ export async function onRequestPost(ctx: Ctx) {
     ...rows.map((r) => put.bind(b.rider, r.race_key, r.np, r.ap, me.id, now)),
     ...rides.map((r) => ride.bind(b.rider, r.race_key, r.speed, r.km, r.secs, me.id, now)),
   ]);
-  return json({ saved: rows.length, rides: rides.map((r) => r.race_key), token: await signToken(env.DB, b.rider, me.id, 30, env.TOKEN_SECRET) });
+  return json({ saved: rows.length, rides: rides.map((r) => r.race_key), pending: !current.approved, token: await signToken(env.DB, b.rider, me.id, 30, env.TOKEN_SECRET) });
 }
 
 export async function onRequestPatch(ctx: Ctx) {

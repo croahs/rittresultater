@@ -10,7 +10,7 @@ export interface D1 { prepare(sql: string): D1Stmt; batch(s: D1Stmt[]): Promise<
 export interface Env { DB?: D1; ASSETS: { fetch(req: Request | string): Promise<Response> }; TURNSTILE_SITEKEY?: string; TURNSTILE_SECRET?: string; TOKEN_SECRET?: string }
 export interface Ctx { request: Request; env: Env }
 
-// Fallback DDL when migrations (web/migrations/0001_init.sql) have not been applied yet.
+// Fallback DDL when migrations (web/migrations/) have not been applied yet; owner.approved is added in ownerApproved().
 // Run at most once per Worker isolate per DB instance.
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS owner (rider_id TEXT PRIMARY KEY, athlete_id TEXT NOT NULL, show_power INTEGER NOT NULL DEFAULT 0, saved_at TEXT NOT NULL)`,
@@ -111,8 +111,22 @@ export async function readToken(db: D1, token: unknown, rider: string, envSecret
 export async function tables(db: D1, ctx: Ctx) {
   if (initialized.has(db)) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  await ownerApproved(db);
   await toOurIds(db, ctx);
   initialized.add(db);
+}
+
+/** Fallback for migrations/0002_owner_approved.sql: add owner.approved, and approve the owners that exist
+ *  at that moment, only if this instance is the one that adds the column. One batch is one transaction, so
+ *  if another instance added it first, the ALTER fails and the UPDATE is rolled back with it. */
+async function ownerApproved(db: D1) {
+  const cols = await db.prepare("PRAGMA table_info(owner)").all<{ name: string }>();
+  if (cols.results.some((c) => c.name === "approved")) return;
+  try {
+    await db.batch([db.prepare("ALTER TABLE owner ADD COLUMN approved INTEGER NOT NULL DEFAULT 0"), db.prepare("UPDATE owner SET approved = 1")]);
+  } catch (e) {
+    if (!/duplicate column/i.test(String(e))) throw e;
+  }
 }
 
 /** A file from the site's own static data. */

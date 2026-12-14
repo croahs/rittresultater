@@ -1,5 +1,6 @@
 // GET /api/clip?rider=<id>&year=<yyyy>: the season clip (the same shape as the static
-// data/clips/<id>-<year>.json) built from GPS tracks the rider saved through /api/track.
+// data/clips/<id>-<year>.json) built from GPS tracks the rider saved through /api/track. No tracks
+// until the owner is approved (functions/api/power.ts).
 
 import { athleteFor, hit, json, riderFrom, tables, visitor, type Ctx } from "../../server/lib";
 import { TRACK_STEP, secs } from "../../src/intervals";
@@ -18,7 +19,7 @@ export async function onRequestGet(ctx: Ctx) {
   await tables(env.DB, ctx);
   if (await hit(env.DB, visitor(ctx, "clip:")) > PER_IP_HOUR) return json({ error: "For mange forespørsler. Prøv igjen om en time." }, 429);
   const { results } = await env.DB.prepare(`SELECT race_key, km, pts FROM ride JOIN owner USING (rider_id)
-    WHERE rider_id = ? AND race_key LIKE ? AND ride.athlete_id = owner.athlete_id`)
+    WHERE rider_id = ? AND race_key LIKE ? AND ride.athlete_id = owner.athlete_id AND owner.approved = 1`)
     .bind(rider, `${year}-%`).all<{ race_key: string; km: number | null; pts: string }>();
   const a = await athleteFor(ctx, rider);
   if (!a) return json({ error: "Fant ikke rytteren." }, 404);
