@@ -73,7 +73,7 @@ test("sameName: the ownership gate", async () => {
 });
 
 test("checkPower and checkKm: the bands around intervals.icu's whole-ride numbers", async () => {
-  const { checkPower, checkKm } = await load("/functions/api/power.ts");
+  const { checkPower, checkKm } = await load("/server/checks.ts");
   const acts = [{ icu_weighted_avg_watts: 200, icu_average_watts: 200, distance: 10_000 }];
   const p = (np, ap) => checkPower({ race_key: "k", np, ap }, acts);
   assert.deepEqual(p(230, 220), { race_key: "k", np: 230, ap: 220 });
