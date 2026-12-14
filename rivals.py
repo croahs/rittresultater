@@ -18,7 +18,7 @@ sex comes from the classes the lists put them in (K 40-44, Kvinner, ...; genders
 names, and a woman also gets her place among the women of the same pool. Unclear riders keep
 sex null and their class counts ("sex_votes") in their profile.
 
-  python3 rivals.py                 writes rivals.json, rivals.csv, race_analysis.csv (you)
+  python3 rivals.py                 writes rivals.json (you)
                                     and data/ for every rider (races.json, riders/index.json, riders/shard-NN.json)
   python3 rivals.py søk <navn>      head-to-head against riders matching <navn>
   python3 rivals.py rytter <id>     rebuild one rider's full profile in data/riders (after "fetch all my races")
@@ -687,23 +687,11 @@ def search(opps, q):
             print(f"  {m['date']}  {m['race']:<32} du {res}  {fmt_gap(m['gap_s'])}  (deres tid {m['their_time']}){other}")
 
 
-def write(opps, analysis):
+def write(opps, evs):
     with open(os.path.join(HERE, "rivals.json"), "w", encoding="utf-8") as f:
         f.write(json.dumps({"rider": ME, "rivals": [o["turritt_id"] for o in rivals(opps)],
-                            "insights": insights(opps, club_table(ME, EVS)), "opponents": opps},
+                            "insights": insights(opps, club_table(ME, evs)), "opponents": opps},
                            ensure_ascii=False, indent=1))
-    cols = ["turritt_id", "name", "club", "age_class", "races", "wins", "losses", "draws",
-            "same_class_races", "same_class_wins", "same_class_losses", "avg_gap_s", "median_gap_pct"]
-    with open(os.path.join(HERE, "rivals.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, cols + ["rival_rank"], extrasaction="ignore")
-        w.writeheader()
-        rank = {o["turritt_id"]: i + 1 for i, o in enumerate(rivals(opps))}
-        for o in opps:
-            w.writerow({**o, "rival_rank": rank.get(o["turritt_id"], "")})
-    with open(os.path.join(HERE, "race_analysis.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, list(analysis[0]), extrasaction="ignore")
-        w.writeheader()
-        w.writerows(analysis)
 
 
 def iso(d):
@@ -972,7 +960,7 @@ def write_summary(evs, index_ids):
     return out
 
 
-def summary(opps, analysis):
+def summary(opps, analysis, evs):
     print(f"{len(opps)} motstandere i {len(analysis)} Turritt-ritt.\n")
     print("Mest møtt:")
     for o in opps[:10]:
@@ -1000,7 +988,7 @@ def summary(opps, analysis):
         except statistics.StatisticsError:
             print(f"  {label:<16} –")
 
-    ins = insights(opps, club_table(ME, EVS))
+    ins = insights(opps, club_table(ME, evs))
     for typ, rs in ins["rivals_by_type"].items():
         print(f"\nRivaler, {typ}:")
         for o in rs[:5]:
@@ -1034,16 +1022,16 @@ if __name__ == "__main__":
         o = update_rider(sys.argv[2])
         print(f"{o['name']}: {len(o['results'])} ritt, {len(o['rivals'])} rivaler, {o['record']['opponents']} motstandere")
         sys.exit()
-    evs = EVS = events()
+    evs = events()
     opps, analysis = build(ME, evs)
     if len(sys.argv) > 2 and sys.argv[1] in ("søk", "sok", "search"):
         search(opps, " ".join(sys.argv[2:]))
     else:
-        write(opps, analysis)
+        write(opps, evs)
         n, written = write_all(evs)
         with open(os.path.join(HERE, "data", "riders", "index.json"), encoding="utf-8") as f:
             index_ids = {r["id"] for r in json.load(f)}
         s = write_summary(evs, index_ids)
-        summary(opps, analysis)
+        summary(opps, analysis, evs)
         print(f"\ndata/: {n} ryttere i indeksen, {written} med rivaler (ryttere i riders.json)")
         print(f"forsiden: {s['races']} ritt, {s['riders']} ryttere, {s['results']} resultater")
