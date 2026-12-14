@@ -7,10 +7,11 @@ import type { PowerFetch, RacePower } from "./intervals";
 import { ridOf } from "./data";
 
 // hidden: the rider saved watts but chose not to show them, so power is empty.
-export interface Saved { enabled: boolean; power: Map<string, RacePower>; speed: Map<string, number>; clipYears: number[]; hidden: boolean }
+// pending: the account that saved is not approved by the site owner yet, so nothing it saved is shown.
+export interface Saved { enabled: boolean; power: Map<string, RacePower>; speed: Map<string, number>; clipYears: number[]; hidden: boolean; pending: boolean }
 
 const API = "api/";
-const none: Saved = { enabled: false, power: new Map(), speed: new Map(), clipYears: [], hidden: false };
+const none: Saved = { enabled: false, power: new Map(), speed: new Map(), clipYears: [], hidden: false, pending: false };
 const cache = new Map<string, Promise<Saved>>();
 
 type Row = { race_key: string; np: number; ap: number };
@@ -24,13 +25,14 @@ export function getSaved(rider: string): Promise<Saved> {
       .then(async (r) => {
         if (!r.ok) return failed();
         if (!(r.headers.get("content-type") || "").includes("json")) return none;
-        const b = await r.json() as { enabled?: boolean; rows?: Row[]; rides?: Ride[]; clipYears?: number[]; hidden?: boolean };
+        const b = await r.json() as { enabled?: boolean; rows?: Row[]; rides?: Ride[]; clipYears?: number[]; hidden?: boolean; pending?: boolean };
         return {
           enabled: !!b.enabled,
           power: new Map((b.rows || []).map((x) => [x.race_key, { np: x.np, ap: x.ap }])),
           speed: new Map((b.rides || []).filter((x) => x.speed != null).map((x) => [x.race_key, x.speed!])),
           clipYears: b.clipYears || [],
           hidden: !!b.hidden,
+          pending: !!b.pending,
         };
       })
       .catch(failed);
@@ -51,8 +53,9 @@ async function call<T>(method: "POST" | "PATCH" | "DELETE", path: string, payloa
   return b;
 }
 
-/** Save watts (shown to everyone only if `show`), then speed and GPS track one race at a time. Returns how many of each were saved. */
-export async function saveRides(key: string, rider: string, res: PowerFetch, show: boolean, onProgress?: (done: number, total: number) => void): Promise<{ power: number; tracks: number }> {
+/** Save watts (shown to everyone only if `show`), then speed and GPS track one race at a time. Returns how many of each
+ *  were saved, and whether the account still waits for the site owner's approval (nothing shows for others until then). */
+export async function saveRides(key: string, rider: string, res: PowerFetch, show: boolean, onProgress?: (done: number, total: number) => void): Promise<{ power: number; tracks: number; pending: boolean }> {
   cache.delete(rider);
   const keys = new Set([...res.power.keys(), ...res.tracks.keys()]);
   const rows = [...keys].map((race_key) => {
@@ -60,7 +63,7 @@ export async function saveRides(key: string, rider: string, res: PowerFetch, sho
     return { race_key, np: p?.np, ap: p?.ap, speed: t?.speed ?? undefined, km: t?.km ?? undefined };
   });
   // The key goes to the site once; the tracks use the short-lived token it answers with.
-  const { saved, rides, token } = await call<{ saved: number; rides: string[]; token: string }>("POST", "power", { key, rider, rows, show });
+  const { saved, rides, token, pending } = await call<{ saved: number; rides: string[]; token: string; pending?: boolean }>("POST", "power", { key, rider, rows, show });
   const withPts = [...res.tracks].filter(([k, t]) => t.pts.length && rides.includes(k));
   let tracks = 0, done = 0;
   for (const [race_key, t] of withPts) {
@@ -71,7 +74,7 @@ export async function saveRides(key: string, rider: string, res: PowerFetch, sho
     onProgress?.(++done, withPts.length);
   }
   cache.delete(rider);
-  return { power: saved, tracks };
+  return { power: saved, tracks, pending: !!pending };
 }
 
 /** Show saved watts to everyone, or hide them again. Needs the key of the account that saved them. */

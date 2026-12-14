@@ -3,6 +3,7 @@
 // live data (the shard formula against data/riders/index.json) is an invariant every data commit must keep.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { createServer } from "vite";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8"));
@@ -73,7 +74,7 @@ test("sameName: the ownership gate", async () => {
 });
 
 test("checkPower and checkKm: the bands around intervals.icu's whole-ride numbers", async () => {
-  const { checkPower, checkKm } = await load("/functions/api/power.ts");
+  const { checkPower, checkKm } = await load("/server/checks.ts");
   const acts = [{ icu_weighted_avg_watts: 200, icu_average_watts: 200, distance: 10_000 }];
   const p = (np, ap) => checkPower({ race_key: "k", np, ap }, acts);
   assert.deepEqual(p(230, 220), { race_key: "k", np: 230, ap: 220 });
@@ -151,6 +152,123 @@ test("athleteFor: our id to the data key and shard, without the riders index", a
   assert.ok(!asked.includes("/data/riders/index.json"));
   assert.equal(asked.filter((p) => p === "/data/riders/shard-45.json").length, 1); // fetched once
   assert.equal(await athleteFor(ctx, "r9"), null);
+});
+
+// A D1-shaped wrapper around node:sqlite, enough for the Pages Functions: bind, first, all, run, and batch as one transaction.
+const d1 = (sqlite) => {
+  const stmt = (sql, args = []) => ({
+    bind: (...v) => stmt(sql, v),
+    first: async () => sqlite.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }),
+    exec: () => sqlite.prepare(sql).run(...args),
+  });
+  return { prepare: (sql) => stmt(sql), batch: async (list) => {
+    sqlite.exec("BEGIN");
+    try { const out = list.map((s) => s.exec()); sqlite.exec("COMMIT"); return out; } catch (e) { sqlite.exec("ROLLBACK"); throw e; }
+  } };
+};
+const migration = (name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
+// The fixture rider as the server sees it: our id r2251, data key 1069 in shard 45.
+const siteFiles = () => {
+  const rider = fixture("rider.json");
+  return { "/data/site.json": { default_rider: "1", profiles: [] }, "/data/ids.json": { r2251: rider.id }, "/data/riders/shard-45.json": { [rider.id]: rider } };
+};
+const assets = (files) => ({ fetch: async (url) => {
+  const path = new URL(url).pathname;
+  return path in files ? new Response(JSON.stringify(files[path])) : new Response("", { status: 404 });
+} });
+const approvedOf = (sqlite) => Object.fromEntries(sqlite.prepare("SELECT rider_id, approved FROM owner ORDER BY rider_id").all().map((r) => [r.rider_id, r.approved]));
+
+test("tables: adds owner.approved once, approving only the owners there at that moment", async () => {
+  const { tables } = await load("/server/lib.ts");
+  const ctx = { request: new Request("https://example.test/api/power"), env: { ASSETS: assets(siteFiles()) } };
+  const ownerRow = (sqlite, rid) => sqlite.prepare("INSERT INTO owner (rider_id, athlete_id, show_power, saved_at) VALUES (?, 'i1', 0, '2026-01-01')").run(rid);
+  // A database from before the column: the lazy path adds it and approves the owner already there.
+  const old = new DatabaseSync(":memory:");
+  old.exec(migration("0001_init.sql"));
+  ownerRow(old, "r1");
+  await tables(d1(old), ctx);
+  assert.deepEqual(approvedOf(old), { r1: 1 });
+  ownerRow(old, "r2"); // a claim after the column exists starts pending
+  await tables(d1(old), ctx); // another isolate: the column is there, so nothing is approved again
+  assert.deepEqual(approvedOf(old), { r1: 1, r2: 0 });
+  // An isolate that saw no column, but another added it first: its ALTER fails and its UPDATE is rolled back with it.
+  const stale = d1(old);
+  const prepare = stale.prepare;
+  stale.prepare = (sql) => (sql.startsWith("PRAGMA table_info") ? { all: async () => ({ results: [] }) } : prepare(sql));
+  await tables(stale, ctx);
+  assert.deepEqual(approvedOf(old), { r1: 1, r2: 0 });
+  // The migration does the same, and the lazy path then leaves it alone.
+  const migrated = new DatabaseSync(":memory:");
+  migrated.exec(migration("0001_init.sql"));
+  ownerRow(migrated, "r1");
+  migrated.exec(migration("0002_owner_approved.sql"));
+  ownerRow(migrated, "r2");
+  await tables(d1(migrated), ctx);
+  assert.deepEqual(approvedOf(migrated), { r1: 1, r2: 0 });
+});
+
+test("power and clip: a new owner's numbers stay hidden from others until approved", async () => {
+  const power = await load("/functions/api/power.ts");
+  const clip = await load("/functions/api/clip.ts");
+  const sqlite = new DatabaseSync(":memory:"); // empty: the lazy path creates everything
+  const env = { DB: d1(sqlite), ASSETS: assets(siteFiles()) };
+  const race = "2023-05-01|Testrittet"; // the year is dropped from the race name
+  let athlete = { id: "i42", name: "Ola Testrytter" };
+  const realFetch = globalThis.fetch;
+  // Stands in for intervals.icu: the account behind the key, and its ride on the race day.
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u === "https://intervals.icu/api/v1/athlete/0") return new Response(JSON.stringify(athlete));
+    if (u.startsWith("https://intervals.icu/api/v1/athlete/0/activities?")) return new Response(JSON.stringify([
+      { type: "Ride", start_date_local: "2023-05-01T10:00:00", icu_weighted_avg_watts: 200, icu_average_watts: 200, average_speed: 10, distance: 61_000 }]));
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  let n = 0; // each call from its own visitor IP, so the per-visitor limit stays out of the way
+  const call = async (handler, method, payload) => {
+    const ctx = { env, request: method === "GET"
+      ? new Request(`https://example.test/api/${payload}`)
+      : new Request("https://example.test/api/power", { method, headers: { "content-type": "application/json", "cf-connecting-ip": `10.0.0.${++n}` }, body: JSON.stringify(payload) }) };
+    const r = await handler(ctx);
+    return { status: r.status, body: await r.json() };
+  };
+  const key = "k".repeat(32);
+  const save = () => call(power.onRequestPost, "POST", { key, rider: "r2251", rows: [{ race_key: race, np: 230, ap: 220, speed: 36, km: 60 }], show: true });
+  const get = async () => (await call(power.onRequestGet, "GET", "power?rider=r2251")).body;
+  const clipRaces = async () => (await call(clip.onRequestGet, "GET", "clip?rider=r2251&year=2023")).body.races;
+  try {
+    // A new claim is pending: saved, but nothing of it shows.
+    const first = await save();
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.pending, true);
+    sqlite.prepare("UPDATE ride SET pts = '[[59.9,10.7],[59.91,10.71]]' WHERE rider_id = 'r2251'").run();
+    assert.deepEqual(await get(), { enabled: true, rows: [], rides: [], clipYears: [], hidden: false, pending: true });
+    assert.deepEqual(await clipRaces(), []);
+    // Another account with the same name still can't take the rider over.
+    athlete = { id: "i666", name: "Ola Testrytter" };
+    assert.equal((await save()).status, 403);
+    athlete = { id: "i42", name: "Ola Testrytter" };
+    // Approved: everything shows, as before.
+    sqlite.prepare("UPDATE owner SET approved = 1 WHERE rider_id = 'r2251'").run();
+    const shown = await get();
+    assert.equal(shown.pending, undefined);
+    assert.deepEqual(shown.rows, [{ race_key: race, np: 230, ap: 220 }]);
+    assert.deepEqual(shown.rides, [{ race_key: race, speed: 36, km: 60 }]);
+    assert.deepEqual(shown.clipYears, [2023]);
+    assert.equal((await clipRaces()).length, 1);
+    // A re-save by the approved owner stays approved.
+    assert.equal((await save()).body.pending, false);
+    assert.deepEqual(approvedOf(sqlite), { r2251: 1 });
+    // Delete removes the owner, so the next claim starts pending again.
+    assert.equal((await call(power.onRequestDelete, "DELETE", { key, rider: "r2251" })).body.deleted, 2);
+    assert.deepEqual(approvedOf(sqlite), {});
+    assert.equal((await save()).body.pending, true);
+    assert.equal((await get()).pending, true);
+    // A pending owner can still hide the watts and delete.
+    assert.equal((await call(power.onRequestPatch, "PATCH", { key, rider: "r2251", show: false })).status, 200);
+    assert.equal((await call(power.onRequestDelete, "DELETE", { key, rider: "r2251" })).body.deleted, 2);
+  } finally { globalThis.fetch = realFetch; }
 });
 
 let failed = 0;

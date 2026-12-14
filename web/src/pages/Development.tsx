@@ -39,10 +39,10 @@ export default function Development({ a, onPower, onSaved }: { a: Athlete; onPow
       )}
       {/* Shown with any number of races: a rider with one race can still fetch, save or delete watts. */}
       <section className="card card-pad section" id="watt" style={{ scrollMarginTop: 80 }}>
-        <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? ". Hentet fra intervals.icu i denne nettleseren, ikke lagret" : ""}</p></div></div>
+        <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? `. Hentet fra intervals.icu i denne nettleseren${a.savedPending ? "" : ", ikke lagret"}` : ""}</p></div></div>
         {a.power ? <PowerChart rows={rows} /> : <Connect a={a} onPower={onPower} onSaved={onSaved} onNote={setPowerNote} />}
         {a.power && powerNote && <p className="note" role="status" style={{ margin: 0 }}>{powerNote}</p>}
-        {(a.savedPower || a.savedHidden || !!a.savedClipYears?.length) && <Manage a={a} />}
+        {(a.savedPower || a.savedHidden || a.savedPending || !!a.savedClipYears?.length) && <Manage a={a} />}
       </section>
       <SameRace a={a} who={who} />
     </>
@@ -212,7 +212,7 @@ function Connect({ a, onPower, onSaved, onNote }: { a: Athlete; onPower: (p: Map
       if (!res.power.size && !res.tracks.size) { setMsg({ ok: false, text: "Fant ingen økter på rittdatoene i intervals.icu-kontoen din." }); return; }
       setBusy("Lagrer …");
       const s = await saveRides(k, a.id, res, show, (d, n) => setBusy(`Lagrer GPS-spor ${d} av ${n} …`));
-      onNote(`Lagret watt for ${s.power} og fart og GPS-spor for ${s.tracks} av ${a.results.length} ritt.${res.failed ? ` ${res.failed} ${res.failed === 1 ? "fil" : "filer"} fikk vi ikke lastet; lagre på nytt senere for dem.` : ""} ${show ? "Alle som ser siden, ser nå wattene." : "Wattene er skjult for andre; du kan vise dem senere med samme nøkkel."}${s.tracks ? " Sesongklippet er klart." : ""}`);
+      onNote(`Lagret watt for ${s.power} og fart og GPS-spor for ${s.tracks} av ${a.results.length} ritt.${res.failed ? ` ${res.failed} ${res.failed === 1 ? "fil" : "filer"} fikk vi ikke lastet; lagre på nytt senere for dem.` : ""}${s.pending ? "" : ` ${show ? "Alle som ser siden, ser nå wattene." : "Wattene er skjult for andre; du kan vise dem senere med samme nøkkel."}${s.tracks ? " Sesongklippet er klart." : ""}`}`);
       if (res.power.size) onPower(res.power);
       onSaved(a.id);
     } catch (err) {
@@ -301,6 +301,7 @@ function Manage({ a }: { a: Athlete }) {
   if (!act) return (
     <div className="keyform" style={{ flexWrap: "wrap" }}>
       {a.savedHidden && <p className="fine" style={{ margin: 0, flexBasis: "100%" }}>{firstName(a.name)} har lagret watt, men valgt å ikke vise dem.</p>}
+      {a.savedPending && <p className="fine" style={{ margin: 0, flexBasis: "100%" }}>{firstName(a.name)} har lagret tall som vises for alle når de er godkjent.</p>}
       {acts.map((x) => <button key={x} type="button" className="btn ghost" onClick={() => setAct(x)}>{ACT[x].label}</button>)}
     </div>
   );
