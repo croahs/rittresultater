@@ -22,11 +22,11 @@
 // {enabled: false} and the page falls back to watts that aren't saved.
 
 import { BAD_KEY, NO_DB, account, activities, athleteFor, body, bumpGlobal, isRider, json, limitedIp, riderFrom, signToken, tables, type ActivitySummary, type Ctx } from "../../server/lib";
-import { nextDay, raceKeyOf, secs } from "../../src/intervals";
+import { RIDE_TYPES, nextDay, secs } from "../../src/intervals";
+import { raceKey } from "../../src/data";
 
 type Row = { race_key: string; np: number; ap: number };
 type In = { race_key: string; np?: unknown; ap?: unknown; speed?: unknown; km?: unknown };
-const RIDES = new Set(["Ride", "VirtualRide", "GravelRide", "MountainBikeRide"]);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const within = (v: number, ref: number | undefined, lo: number, hi: number) => !!ref && v >= ref * lo && v <= ref * hi;
 
@@ -77,7 +77,7 @@ export async function onRequestPost(ctx: Ctx) {
   if (ipStop) return ipStop;
   const a = await athleteFor(ctx, b.rider);
   if (!a) return json({ error: "Fant ikke rytteren." }, 404);
-  const raceSecs = new Map(a.results.map((r) => [raceKeyOf(r), secs(r.time) || null]));
+  const raceSecs = new Map(a.results.map((r) => [raceKey(r), secs(r.time) || null]));
   const keys = new Set(raceSecs.keys());
   const input = (Array.isArray(b.rows) ? b.rows as In[] : []).filter((r) => r && typeof r.race_key === "string" && keys.has(r.race_key)).slice(0, 400);
   if (!input.length) return json({ error: "Ingen gyldige ritt å lagre." }, 400);
@@ -93,7 +93,7 @@ export async function onRequestPost(ctx: Ctx) {
   const dates = input.map((r) => r.race_key.slice(0, 10)).sort();
   const acts = await activities(b.key, dates[0], nextDay(dates[dates.length - 1]));
   if (!acts) return json({ error: "Fikk ikke kontakt med intervals.icu. Prøv igjen." }, 502);
-  const onDate = (d: string) => acts.filter((x) => RIDES.has(x.type || "") && (x.start_date_local || "").slice(0, 10) === d);
+  const onDate = (d: string) => acts.filter((x) => RIDE_TYPES.has(x.type || "") && (x.start_date_local || "").slice(0, 10) === d);
   const rows: Row[] = [], rides: { race_key: string; speed: number | null; km: number | null; secs: number | null }[] = [];
   for (const r of input) {
     const day = onDate(r.race_key.slice(0, 10));

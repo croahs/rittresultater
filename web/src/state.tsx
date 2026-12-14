@@ -1,10 +1,9 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import type { Athlete, Result } from "./data";
+import { raceKey, type Athlete, type Result } from "./data";
 
 /* Season filter and the selected race, shared by every tab so a race picked on one tab stays picked. */
 interface Sel { season: number | "all"; setSeason: (s: number | "all") => void; sel: string | null; setSel: (k: string | null) => void; rows: Result[] }
 const Ctx = createContext<Sel | null>(null);
-export const raceKey = (r: Result) => `${r.date}|${r.race}`;
 export const useSel = () => useContext(Ctx)!;
 export function SelProvider({ a, children }: { a: Athlete; children: ReactNode }) {
   const [season, setSeason] = useState<number | "all">("all");

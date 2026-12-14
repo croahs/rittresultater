@@ -1,8 +1,8 @@
 import { useMemo, useRef, useEffect, useState } from "react";
-import { median, years, type Athlete, type Result } from "../data";
+import { median, raceKey, years, type Athlete, type Result } from "../data";
 import { IcuError, NameMismatch, fetchRacePower, validKey, type RacePower } from "../intervals";
 import { TYPE_LABEL, TYPE_VAR, dateLong, firstName, pct } from "../format";
-import { SelChip, raceKey, useSel } from "../state";
+import { SelChip, useSel } from "../state";
 import { Icon, useTip } from "../ui";
 import { deleteRides, getSaved, saveRides, showPower } from "../saved";
 import { KlasseToggle, useFelt } from "../klasse";

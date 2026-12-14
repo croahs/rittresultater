@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from "react";
 import MoreRaces from "../MoreRaces";
 import RaceVideos from "../RaceVideos";
-import { median, mean, raceFor, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
+import { median, mean, raceFor, raceKey, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
 import { TYPE_LABEL, TYPE_VAR, dateLong, dateShort, dec, firstName, hms, pct, safeHref, span } from "../format";
 import { useState } from "react";
-import { raceKey, useSel } from "../state";
+import { useSel } from "../state";
 import { flags, ridOf } from "../data";
 import type { Tab } from "../App";
 import { KlasseToggle, useFelt } from "../klasse";

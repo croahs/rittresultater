@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { findRace, flags, raceLists, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
+import { findRace, flags, raceKey, raceLists, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
 import { TYPE_LABEL, TYPE_VAR, dateLong, dec, fold, hms, pct, safeHref } from "../format";
-import { SelChip, raceKey, useSel } from "../state";
+import { SelChip, useSel } from "../state";
 import { Icon } from "../ui";
 import { KlasseToggle } from "../klasse";
 import RaceVideos from "../RaceVideos";

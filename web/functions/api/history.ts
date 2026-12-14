@@ -15,7 +15,7 @@
 // per hour and a capped number per day in total, so the worst a bot can do is make the queue longer; the
 // job keeps its own pace.
 
-import { NO_DB, botCheck, dataKey, isJSON, json, riderFrom, staticJSON, tables, type Ctx, type D1 } from "../../server/lib";
+import { NO_DB, b64, botCheck, dataKey, hit, isJSON, json, riderFrom, staticJSON, tables, visitor, type Ctx, type D1 } from "../../server/lib";
 import { makeIds, type IdMap } from "../../src/ids";
 import { eqParticipant, freeText } from "../../src/find";
 import type { IndexRider, Site } from "../../src/data";
@@ -90,13 +90,9 @@ export async function onRequestGet(ctx: Ctx) {
 
 /** Per visitor and hour, in the same counter table as the key checks but under its own prefix; then the cap per day. */
 async function overLimit(db: D1, ctx: Ctx): Promise<Response | null> {
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const ip = "history:" + (ctx.request.headers.get("cf-connecting-ip") || "unknown");
   const today = new Date().toISOString().slice(0, 10);
   const check = async () => {
-    const mine = await db.prepare(`INSERT INTO hits (ip, hour, n) VALUES (?, ?, 1)
-      ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`).bind(ip, hour).first<{ n: number }>();
-    if ((mine?.n ?? 0) > PER_IP_HOUR) return json({ error: "For mange forespørsler. Prøv igjen om en time." }, 429);
+    if (await hit(db, visitor(ctx, "history:")) > PER_IP_HOUR) return json({ error: "For mange forespørsler. Prøv igjen om en time." }, 429);
     const n = await db.prepare("SELECT COUNT(*) AS n FROM fetch_requests WHERE requested_at >= ?").bind(today).first<{ n: number }>();
     if ((n?.n ?? 0) >= NEW_PER_DAY) return json({ error: "Køen er full for i dag. Prøv igjen i morgen." }, 429);
     return null;
@@ -110,10 +106,7 @@ async function overLimit(db: D1, ctx: Ctx): Promise<Response | null> {
   }
 }
 
-function newRef(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
+const newRef = () => b64(crypto.getRandomValues(new Uint8Array(16)));
 
 export async function onRequestPost(ctx: Ctx) {
   const { request, env } = ctx;

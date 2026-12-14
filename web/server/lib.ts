@@ -85,7 +85,8 @@ async function secret(db: D1, envSecret?: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** Bytes as base64url without padding. */
+export const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** A short-lived token saying "this intervals.icu account may save for this rider", so the
@@ -219,10 +220,7 @@ export async function activities(key: string, oldest: string, newest: string): P
 export async function athleteFor(ctx: Ctx, rid: string): Promise<Athlete | null> {
   const files = new Map<string, Promise<unknown>>();
   const get = <T,>(path: string): Promise<T> => {
-    if (!files.has(path)) files.set(path, ctx.env.ASSETS.fetch(new URL(`/data/${path}`, ctx.request.url).toString()).then((r) => {
-      if (!r.ok) throw new Error(`${path}: ${r.status}`);
-      return r.json();
-    }));
+    if (!files.has(path)) files.set(path, staticJSON(ctx, path).then((v) => { if (v == null) throw new Error(`${path} not found`); return v; }));
     return files.get(path) as Promise<T>;
   };
   try {
