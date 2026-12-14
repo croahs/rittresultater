@@ -1,10 +1,13 @@
 // GET /api/clip?rider=<id>&year=<yyyy>: the season clip (the same shape as the static
 // data/clips/<id>-<year>.json) built from GPS tracks the rider saved through /api/track.
 
-import { athleteFor, json, riderFrom, tables, type Ctx } from "../../server/lib";
-import { TRACK_STEP, raceKeyOf } from "../../src/intervals";
+import { athleteFor, hit, json, riderFrom, tables, visitor, type Ctx } from "../../server/lib";
+import { TRACK_STEP, secs } from "../../src/intervals";
+import { raceKey } from "../../src/data";
 
-const secs = (t: string) => (/^\d+(?::\d{1,2}){1,2}$/.test(t) ? t.split(":").reduce((s, p) => s * 60 + Number(p), 0) : 0);
+// Per visitor and hour, counted in the hits table under its own prefix. Loading a rider's results is the
+// expensive part of a clip, so a visitor gets plenty for browsing a few riders' seasons, but no more.
+const PER_IP_HOUR = 60;
 
 export async function onRequestGet(ctx: Ctx) {
   const { request, env } = ctx;
@@ -13,6 +16,7 @@ export async function onRequestGet(ctx: Ctx) {
   const rider = await riderFrom(ctx, q.get("rider"));
   if (!rider || !(year > 2000 && year < 2100)) return json({ error: "Ukjent rytter eller år." }, 400);
   await tables(env.DB, ctx);
+  if (await hit(env.DB, visitor(ctx, "clip:")) > PER_IP_HOUR) return json({ error: "For mange forespørsler. Prøv igjen om en time." }, 429);
   const { results } = await env.DB.prepare(`SELECT race_key, km, pts FROM ride JOIN owner USING (rider_id)
     WHERE rider_id = ? AND race_key LIKE ? AND ride.athlete_id = owner.athlete_id`)
     .bind(rider, `${year}-%`).all<{ race_key: string; km: number | null; pts: string }>();
@@ -22,7 +26,7 @@ export async function onRequestGet(ctx: Ctx) {
   // Tracks are spliced in as stored text: parsing them would cost CPU the free plan doesn't have.
   const races: string[] = [], skipped: string[] = [];
   for (const r of a.results.filter((x) => x.year === year)) {
-    const ride = byKey.get(raceKeyOf(r));
+    const ride = byKey.get(raceKey(r));
     const time = secs(r.time);
     if (!ride || ride.pts.length <= 2 || !time) { skipped.push(r.race); continue; }
     const head = JSON.stringify({ name: r.race, date: r.date, type: r.type, time, place: r.place, field: r.field, km: r.km ?? ride.km ?? 0 });

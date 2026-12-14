@@ -3,7 +3,7 @@ import { getJSON, ridOf, type Athlete, type ClipData } from "../data";
 import { firstName } from "../format";
 import { Empty } from "../ui";
 
-export default function Clip({ a, isMe }: { a: Athlete; isMe: boolean }) {
+export default function Clip({ a }: { a: Athlete }) {
   const [year, setYear] = useState(a.clips[a.clips.length - 1]);
   // Saved clips arrive after the page has rendered.
   useEffect(() => { if (!year && a.clips.length) setYear(a.clips[a.clips.length - 1]); }, [a.clips, year]);
@@ -26,7 +26,7 @@ export default function Clip({ a, isMe }: { a: Athlete; isMe: boolean }) {
     <>
       <div className="section-head">
         <div><h1 className="h-display">Sesongklipp</h1>
-          <p className="lead">Alle årets ritt kjørt samtidig på én felles rittklokke, fra startskuddet til {isMe ? "din" : "den"} offisielle sluttiden. Korte ritt er ferdige først, og målgangslisten fylles opp etter hvert.</p></div>
+          <p className="lead">Alle årets ritt kjørt samtidig på én felles rittklokke, fra startskuddet til den offisielle sluttiden. Korte ritt er ferdige først, og målgangslisten fylles opp etter hvert.</p></div>
         {a.clips.length > 1 && <div className="chips" role="group" aria-label="År">{a.clips.map((y) => <button key={y} type="button" className="chip" aria-pressed={y === year} onClick={() => setYear(y)}>{y}</button>)}</div>}
       </div>
       {!a.clips.length ? (

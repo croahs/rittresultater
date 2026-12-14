@@ -3,13 +3,12 @@
 // Same method as sync.py: the ride on the race date that best fits distance and time,
 // then avg/NP over the official race time's stretch that covers the most distance.
 
-import type { Result } from "./data";
+import { raceKey, type Result } from "./data";
+import { fold } from "./format";
 
 const API = "https://intervals.icu/api/v1";
-// Same key as state.raceKey; kept here so the server (functions/api) can use this file without React.
-export const raceKeyOf = (r: Result) => `${r.date}|${r.race}`;
-const raceKey = raceKeyOf;
-const RIDE_TYPES = new Set(["Ride", "VirtualRide", "GravelRide", "MountainBikeRide"]);
+/** The intervals.icu activity types that count as a ride on a race day (here and in functions/api/power.ts). */
+export const RIDE_TYPES = new Set(["Ride", "VirtualRide", "GravelRide", "MountainBikeRide"]);
 
 export interface RacePower { np: number; ap: number }
 export interface RaceTrack { speed: number | null; km: number | null; pts: [number, number][] }
@@ -61,9 +60,11 @@ async function eachLimited<T>(items: T[], n: number, work: (x: T) => Promise<voi
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
 }
 
-/** Loose name match ("Pedår" vs "Peder", middle names): first and last name, case and accents ignored. */
+/** Loose name match: the same last name, and the same first name or another name both share (a middle name).
+ *  Case, accents, ø/æ and hyphens are ignored. Spelling variants are not: "Pedår Solland" and "Peder Solland"
+ *  don't match; "Pedår Holterman Solland" and "Peder Holterman Solland" do, through the shared middle name. */
 export function sameName(a: string, b: string): boolean {
-  const f = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae").split(/[\s-]+/).filter(Boolean);
+  const f = (s: string) => fold(s).split(/[\s-]+/).filter(Boolean);
   const x = f(a), y = f(b);
   if (!x.length || !y.length) return false;
   return x[x.length - 1] === y[y.length - 1] && (x[0] === y[0] || x.some((w) => y.includes(w) && w !== x[x.length - 1]));

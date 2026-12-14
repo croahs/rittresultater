@@ -132,8 +132,6 @@ export default function App() {
   const go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
   const open = (id: string | null, t: Tab = "oversikt") => { setMissing(false); setFind(null); setRace(null); setTop(null); setRiderId(id); setTab(t); window.scrollTo({ top: 0 }); };
   const findMe = (q: string) => { setRiderId(null); setRace(null); setTop(null); setFind(q); window.scrollTo({ top: 0 }); };
-  // Public site: every profile, the owner's included, is written in the third person.
-  const isMe = false;
   const home = !riderId && find === null && race === null && top === null;
   const riderName = athlete?.name || index.find((r) => r.id === riderId)?.name || "";
   const isWoman = athlete?.sex === "K";
@@ -186,7 +184,7 @@ export default function App() {
           {shown && (
             <KlasseProvider value={klasse}>
             <SelProvider key={shown.id} a={shown}>
-              <Page key={tab} tab={tab} athlete={shown} isMe={isMe} go={go} onRider={(id) => setRiderId(id)} index={index}
+              <Page key={tab} tab={tab} athlete={shown} go={go} onRider={(id) => setRiderId(id)} index={index}
                 onPower={(p) => setAthlete((a) => (a ? withPower(a, p) : a))}
                 onSaved={async (id) => { const s = await getSaved(id); setAthlete((a) => (a && a.id === id ? withSaved(a, s) : a)); }} />
             </SelProvider>
@@ -209,13 +207,13 @@ export default function App() {
   );
 }
 
-function Page({ tab, athlete, isMe, go, onRider, index, onPower, onSaved }: { tab: Tab; athlete: Athlete; isMe: boolean; go: (t: Tab) => void; onRider: (id: string) => void; index: IndexRider[]; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void }) {
+function Page({ tab, athlete, go, onRider, index, onPower, onSaved }: { tab: Tab; athlete: Athlete; go: (t: Tab) => void; onRider: (id: string) => void; index: IndexRider[]; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void }) {
   switch (tab) {
-    case "oversikt": return <Overview a={athlete} isMe={isMe} go={go} />;
-    case "utvikling": return <Development a={athlete} isMe={isMe} onPower={onPower} onSaved={onSaved} />;
-    case "rivaler": return <Rivals a={athlete} isMe={isMe} onRider={onRider} index={index} />;
+    case "oversikt": return <Overview a={athlete} go={go} />;
+    case "utvikling": return <Development a={athlete} onPower={onPower} onSaved={onSaved} />;
+    case "rivaler": return <Rivals a={athlete} onRider={onRider} index={index} />;
     case "ritt": return <Races a={athlete} />;
-    case "klipp": return <Clip a={athlete} isMe={isMe} />;
+    case "klipp": return <Clip a={athlete} />;
   }
 }
 

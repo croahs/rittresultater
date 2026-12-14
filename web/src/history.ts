@@ -1,6 +1,6 @@
 // "Hent alle mine ritt" (functions/api/history.ts): asking for a rider's full race history.
 // The request only joins a queue; the daily data job fetches the history later.
-// Without the site's database (local dev, the artifact preview) this says "not enabled".
+// Without the site's database (local dev) this says "not enabled".
 
 export interface HistoryState { enabled: boolean; status: "none" | "queued" | "running" | "done" | "failed" | "skipped" | "needs_source"; requested_at?: string; done_at?: string | null; note?: string | null; ahead?: number; ref?: string }
 

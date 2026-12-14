@@ -65,7 +65,13 @@ export interface Athlete {
   opponents: Map<string, Opponent>; rivals: string[]; insights: Insights;
 }
 
+/** A race in a rider's results: date and name. Watts, speeds and tracks are keyed by it, on the page and in the API. */
+export const raceKey = (r: { date: string; race: string }) => `${r.date}|${r.race}`;
+
 export interface IndexRider { id: string; name: string; club: string; races: number; shard: string | null; sex?: Sex }
+/** The shard file a rider's data key is in, without the index: the key's digits mod 64, two digits
+ *  (rivals.py shard(); scripts/test.mjs holds it to every entry of data/riders/index.json). */
+export const shardOf = (key: string) => String([...key.replace(/\D/g, "")].reduce((m, c) => (m * 10 + Number(c)) % 64, 0)).padStart(2, "0");
 export interface Site { default_rider: string; profiles: string[]; activity_links?: boolean; contact?: string }
 
 /** Site-wide switches from site.json. Links to intervals.icu activities are off unless the owner turns them on. */
@@ -170,7 +176,7 @@ export interface VideoFile {
 }
 export interface RaceVideo { rid: string; by: string; url: string; own: boolean }
 
-const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae").replace(/[^a-z0-9]/g, "");
+const plain = (s: string) => fold(s).replace(/[^a-z0-9]/g, "");
 
 /** The videos shared from the race on this date with this name (the name may carry the year). */
 export function videosFor(file: VideoFile | null, date: string, name: string) {
@@ -255,7 +261,7 @@ export function womenOnly(a: Athlete): Athlete {
 
 /** The athlete with race power from intervals.icu merged in: fetched in this browser, or saved by the rider (saved = true). */
 export function withPower(a: Athlete, p: Map<string, { np: number; ap: number }>, saved = false): Athlete {
-  return { ...a, power: true, savedPower: saved || a.savedPower, livePower: !saved || a.livePower, results: a.results.map((r) => { const x = p.get(`${r.date}|${r.race}`); return x ? { ...r, np: x.np, ap: x.ap } : r; }) };
+  return { ...a, power: true, savedPower: saved || a.savedPower, livePower: !saved || a.livePower, results: a.results.map((r) => { const x = p.get(raceKey(r)); return x ? { ...r, np: x.np, ap: x.ap } : r; }) };
 }
 
 /** Numbers the rider saved on the site: watts, GPS speed and the years that have a season clip. */
@@ -264,7 +270,7 @@ export function withSaved(a: Athlete, s: { power: Map<string, { np: number; ap: 
   const extra = s.clipYears.filter((y) => !a.clips.includes(y));
   return {
     ...b,
-    results: b.results.map((r) => { const v = s.speed.get(`${r.date}|${r.race}`); return v != null ? { ...r, speed: v } : r; }),
+    results: b.results.map((r) => { const v = s.speed.get(raceKey(r)); return v != null ? { ...r, speed: v } : r; }),
     clips: [...a.clips, ...extra].sort(), savedClipYears: extra, savedHidden: !!s.hidden,
   };
 }

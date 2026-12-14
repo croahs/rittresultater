@@ -1,24 +1,24 @@
 import { useMemo, useRef, useEffect, useState } from "react";
-import { median, years, type Athlete, type Result } from "../data";
+import { median, raceKey, years, type Athlete, type Result } from "../data";
 import { IcuError, NameMismatch, fetchRacePower, validKey, type RacePower } from "../intervals";
 import { TYPE_LABEL, TYPE_VAR, dateLong, firstName, pct } from "../format";
-import { SelChip, raceKey, useSel } from "../state";
+import { SelChip, useSel } from "../state";
 import { Icon, useTip } from "../ui";
 import { deleteRides, getSaved, saveRides, showPower } from "../saved";
 import { KlasseToggle, useFelt } from "../klasse";
 
-export default function Development({ a, isMe, onPower, onSaved }: { a: Athlete; isMe: boolean; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void }) {
+export default function Development({ a, onPower, onSaved }: { a: Athlete; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void }) {
   const felt = useFelt();
   const { rows, season, setSeason } = useSel();
   const ys = years(a);
-  const who = isMe ? "du" : firstName(a.name);
+  const who = firstName(a.name);
   const types = [...new Set(rows.map((r) => r.type))];
   const [powerNote, setPowerNote] = useState<string | null>(null);
   useEffect(() => { if (location.hash.endsWith("#watt")) document.getElementById("watt")?.scrollIntoView(); }, []);
   return (
     <>
       <div className="section-head">
-        <div><h1 className="h-display">Utvikling</h1><p className="lead">Hvordan {who} har plassert {isMe ? "deg" : "seg"} over tid. Hvert punkt er ett ritt, i datorekkefølge. Den tykke linjen er medianen av de siste fem rittene.</p><SelChip /></div>
+        <div><h1 className="h-display">Utvikling</h1><p className="lead">Hvordan {who} har plassert seg over tid. Hvert punkt er ett ritt, i datorekkefølge. Den tykke linjen er medianen av de siste fem rittene.</p><SelChip /></div>
         <div className="filters"><KlasseToggle />
         <div className="chips" role="group" aria-label="Sesong">
           {(["all", ...ys] as const).map((y) => <button key={y} type="button" className="chip" aria-pressed={season === y} onClick={() => setSeason(y)}>{y === "all" ? "Alle år" : y}</button>)}
@@ -35,14 +35,15 @@ export default function Development({ a, isMe, onPower, onSaved }: { a: Athlete;
             <div className="section-head"><div><h2 className="h-card">Tid bak vinneren</h2><p className="note" style={{ margin: 0 }}>Lavere er bedre</p></div></div>
             <RaceChart rows={rows.filter((r) => r.behind != null)} value={(r) => r.behind!} max={niceMax(rows.map((r) => r.behind ?? 0))} unit=" %" label="bak vinneren" invert />
           </section>
-          <section className="card card-pad section" id="watt" style={{ scrollMarginTop: 80 }}>
-            <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? ". Hentet fra intervals.icu i denne nettleseren, ikke lagret" : ""}</p></div></div>
-            {a.power ? <PowerChart rows={rows} /> : <Connect a={a} isMe={isMe} onPower={onPower} onSaved={onSaved} onNote={setPowerNote} />}
-            {a.power && powerNote && <p className="note" role="status" style={{ margin: 0 }}>{powerNote}</p>}
-            {(a.savedPower || a.savedHidden || !!a.savedClipYears?.length) && <Manage a={a} />}
-          </section>
         </>
       )}
+      {/* Shown with any number of races: a rider with one race can still fetch, save or delete watts. */}
+      <section className="card card-pad section" id="watt" style={{ scrollMarginTop: 80 }}>
+        <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? ". Hentet fra intervals.icu i denne nettleseren, ikke lagret" : ""}</p></div></div>
+        {a.power ? <PowerChart rows={rows} /> : <Connect a={a} onPower={onPower} onSaved={onSaved} onNote={setPowerNote} />}
+        {a.power && powerNote && <p className="note" role="status" style={{ margin: 0 }}>{powerNote}</p>}
+        {(a.savedPower || a.savedHidden || !!a.savedClipYears?.length) && <Manage a={a} />}
+      </section>
       <SameRace a={a} who={who} />
     </>
   );
@@ -182,7 +183,7 @@ function PowerChart({ rows }: { rows: Result[] }) {
   );
 }
 
-function Connect({ a, isMe, onPower, onSaved, onNote }: { a: Athlete; isMe: boolean; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void; onNote: (s: string) => void }) {
+function Connect({ a, onPower, onSaved, onNote }: { a: Athlete; onPower: (p: Map<string, RacePower>) => void; onSaved: (id: string) => void; onNote: (s: string) => void }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -237,7 +238,7 @@ function Connect({ a, isMe, onPower, onSaved, onNote }: { a: Athlete; isMe: bool
   return (
     <div className="connect">
       <span className="eyebrow" style={{ display: "flex", alignItems: "center", gap: 6 }}><Icon.bolt /> Wattdata</span>
-      <p>{isMe ? "Du" : <b>{name}</b>} har ikke delt watt. {isMe ? "" : `Er du ${name}? `}Lim inn API-nøkkelen din fra intervals.icu, så henter vi watt for akkurat disse rittene, bare for selve rittet.</p>
+      <p><b>{name}</b> har ikke delt watt. Er du {name}? Lim inn API-nøkkelen din fra intervals.icu, så henter vi watt for akkurat disse rittene, bare for selve rittet.</p>
       <form className="keyform" onSubmit={run}>
         <input type="password" id="icu-key" aria-label="API-nøkkel fra intervals.icu" placeholder="API-nøkkel fra intervals.icu" autoComplete="off" spellCheck={false}
           value={key} onChange={(e) => setKey(e.target.value)} disabled={!!busy} />
@@ -319,13 +320,17 @@ function Manage({ a }: { a: Athlete }) {
 
 function SameRace({ a, who }: { a: Athlete; who: string }) {
   const ys = years(a);
+  const [y0, y1] = [ys[ys.length - 2], ys[ys.length - 1]];
+  // Races ridden in both of the last two years: the table compares only those two.
   const pairs = useMemo(() => {
     const by = new Map<string, Result[]>();
     for (const r of a.results) by.set(r.race, [...(by.get(r.race) || []), r]);
-    return [...by.values()].filter((rs) => new Set(rs.map((r) => r.year)).size > 1);
-  }, [a]);
+    return [...by.values()].flatMap((rs) => {
+      const p = rs.find((r) => r.year === y0), b = rs.find((r) => r.year === y1);
+      return p && b ? [{ p, b }] : [];
+    });
+  }, [a, y0, y1]);
   if (!pairs.length) return null;
-  const [y0, y1] = [ys[ys.length - 2], ys[ys.length - 1]];
   const chg = (d: number, unit: string, lowerBetter: boolean) => {
     const r = Math.round(d);
     if (!r) return <span className="chg muted">±0</span>;
@@ -337,15 +342,11 @@ function SameRace({ a, who }: { a: Athlete; who: string }) {
       <div className="card-pad"><h2 className="h-card">Samme ritt, {y0} mot {y1}</h2><p className="note" style={{ margin: "4px 0 0" }}>Ritt {who} har kjørt begge år. Pilen viser om tallet gikk opp eller ned; grønn betyr bedre. Endringer i prosent står i prosentpoeng.</p></div>
       <div className="table-wrap"><table>
         <thead><tr><th>Ritt</th><th>Slått {y0}</th><th>{y1}</th><th>Bak vinner {y0}</th><th>{y1}</th>{a.power && <><th>NP {y0}</th><th>{y1}</th></>}</tr></thead>
-        <tbody>{pairs.map((rs) => {
-          const p = rs.find((r) => r.year === y0), b = rs.find((r) => r.year === y1);
-          if (!p || !b) return null;
-          return (
+        <tbody>{pairs.map(({ p, b }) => (
             <tr key={b.race}><td>{b.race}</td><td>{pct(p.beaten)}</td><td>{pct(b.beaten)}{chg(b.beaten - p.beaten, " poeng", false)}</td>
               <td>{pct(p.behind)}</td><td>{pct(b.behind)}{p.behind != null && b.behind != null && chg(b.behind - p.behind, " poeng", true)}</td>
               {a.power && <><td>{p.np ?? "–"}</td><td>{b.np ?? "–"}{p.np && b.np && chg(b.np - p.np, " W", false)}</td></>}</tr>
-          );
-        })}</tbody>
+        ))}</tbody>
       </table></div>
     </section>
   );

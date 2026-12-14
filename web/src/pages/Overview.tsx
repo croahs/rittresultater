@@ -1,26 +1,26 @@
 import { useEffect, useMemo } from "react";
 import MoreRaces from "../MoreRaces";
 import RaceVideos from "../RaceVideos";
-import { median, mean, raceFor, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
+import { median, mean, raceFor, raceKey, years, type Athlete, type PointsRace, type RaceType, type Result } from "../data";
 import { TYPE_LABEL, TYPE_VAR, dateLong, dateShort, dec, firstName, hms, pct, safeHref, span } from "../format";
 import { useState } from "react";
-import { raceKey, useSel } from "../state";
+import { useSel } from "../state";
 import { flags, ridOf } from "../data";
 import type { Tab } from "../App";
 import { KlasseToggle, useFelt } from "../klasse";
 import { openRace } from "./Race";
 
-export default function Overview({ a, isMe, go }: { a: Athlete; isMe: boolean; go: (t: Tab) => void }) {
+export default function Overview({ a, go }: { a: Athlete; go: (t: Tab) => void }) {
   const felt = useFelt();
   const { season, setSeason, sel, setSel, rows } = useSel();
   const ys = years(a);
   const last = a.results[a.results.length - 1];
   const selected = rows.find((r) => raceKey(r) === sel) || null;
-  const who = isMe ? "Du" : firstName(a.name);
+  const who = firstName(a.name);
 
   return (
     <>
-      <Hero a={a} isMe={isMe} go={go} />
+      <Hero a={a} go={go} />
       {!a.full && <MoreRaces a={a} />}
       {last && (
         <div className="latest" role="note">
@@ -51,7 +51,7 @@ export default function Overview({ a, isMe, go }: { a: Athlete; isMe: boolean; g
   );
 }
 
-function Hero({ a, isMe, go }: { a: Athlete; isMe: boolean; go: (t: Tab) => void }) {
+function Hero({ a, go }: { a: Athlete; go: (t: Tab) => void }) {
   const felt = useFelt();
   const ys = years(a);
   const best = a.results.reduce<Result | null>((b, r) => (!b || r.beaten > b.beaten ? r : b), null);
@@ -60,7 +60,7 @@ function Hero({ a, isMe, go }: { a: Athlete; isMe: boolean; go: (t: Tab) => void
   const [y0, y1] = [ys[ys.length - 2], ys[ys.length - 1]];
   const pairs = a.results.filter((r) => r.year === y1).map((b) => [a.results.find((r) => r.year === y0 && r.race === b.race), b] as const).filter((p) => p[0]);
   const change = pairs.length >= 3 ? mean(pairs.map(([p, b]) => b.beaten - p!.beaten)) : null;
-  const who = isMe ? "Du" : firstName(a.name);
+  const who = firstName(a.name);
   const { setSeason, setSel } = useSel();
   // The rider card: three numbers that say something about the rider; our id is only small print at the bottom.
   const [rid, setRid] = useState<string | null>(null);
@@ -92,7 +92,7 @@ function Hero({ a, isMe, go }: { a: Athlete; isMe: boolean; go: (t: Tab) => void
         <button type="button" className="card stat" disabled={!best} onClick={() => { if (!best) return; setSeason("all"); setSel(raceKey(best)); setTimeout(() => document.getElementById("race-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}><span className="eyebrow">Beste ritt <i aria-hidden="true">→</i></span><b>{best ? `Slo ${pct(best.beaten)}` : "–"}</b><small>{best ? `${best.place}. av ${best.field} ${best.basis} i ${best.race} ${best.year}` : "Ingen ritt ennå"}</small></button>
         <button type="button" className="card stat" onClick={() => jump("utvikling", "samme-ritt")}><span className="eyebrow">Utvikling <i aria-hidden="true">→</i></span>
           <b className={change == null ? "" : change >= 0 ? "pos" : "neg"}>{change == null ? "–" : `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(0)}`}</b>
-          <small>{change == null ? "Trenger minst tre av de samme rittene i to sesonger" : `prosentpoeng ${change >= 0 ? "mer" : "mindre"} av ${felt} slått i ${y1} enn i ${y0}, snitt over ${pairs.length} ritt ${who.toLowerCase() === "du" ? "du" : who} kjørte begge år`}</small></button>
+          <small>{change == null ? "Trenger minst tre av de samme rittene i to sesonger" : `prosentpoeng ${change >= 0 ? "mer" : "mindre"} av ${felt} slått i ${y1} enn i ${y0}, snitt over ${pairs.length} ritt ${who} kjørte begge år`}</small></button>
         <button type="button" className="card stat" onClick={() => jump("utvikling", "watt")}><span className="eyebrow">{hasPower ? "Snitt NP" : "Watt"} <i aria-hidden="true">→</i></span>
           <b>{hasPower ? `${Math.round(mean(nps))} W` : "–"}</b>
           <small>{hasPower ? "normalisert watt i rittene med wattdata" : "Ikke delt ennå. Trykk for å hente watt fra intervals.icu."}</small></button>

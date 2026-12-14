@@ -1,5 +1,5 @@
 // Race numbers riders have chosen to save on the site (functions/api/power.ts, track.ts, clip.ts; Cloudflare D1).
-// Without the database (local dev, the artifact preview) everything here quietly says "not enabled".
+// Without the database (local dev) everything here quietly says "not enabled".
 // The numbers are worked out in the browser from the rider's own intervals.icu rides; the
 // server only checks that the key belongs to this rider before storing them.
 
@@ -18,9 +18,12 @@ type Ride = { race_key: string; speed: number | null; km: number | null };
 
 export function getSaved(rider: string): Promise<Saved> {
   if (!cache.has(rider)) {
-    cache.set(rider, ridOf(rider).then((rid) => fetch(`${API}power?rider=${encodeURIComponent(rid)}`, { cache: "no-store" }))
+    // A failed request (network, server error) is not remembered, so the next look asks again.
+    const failed = () => { if (cache.get(rider) === p) cache.delete(rider); return none; };
+    const p: Promise<Saved> = ridOf(rider).then((rid) => fetch(`${API}power?rider=${encodeURIComponent(rid)}`, { cache: "no-store" }))
       .then(async (r) => {
-        if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return none;
+        if (!r.ok) return failed();
+        if (!(r.headers.get("content-type") || "").includes("json")) return none;
         const b = await r.json() as { enabled?: boolean; rows?: Row[]; rides?: Ride[]; clipYears?: number[]; hidden?: boolean };
         return {
           enabled: !!b.enabled,
@@ -30,7 +33,8 @@ export function getSaved(rider: string): Promise<Saved> {
           hidden: !!b.hidden,
         };
       })
-      .catch(() => none));
+      .catch(failed);
+    cache.set(rider, p);
   }
   return cache.get(rider)!;
 }

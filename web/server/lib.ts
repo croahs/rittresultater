@@ -1,7 +1,7 @@
 // Shared by the Pages Functions in functions/api (kept outside functions/ so it isn't a route).
 
 import { sameName, validKey } from "../src/intervals";
-import { loadAthlete, type Athlete, type IndexRider, type Site } from "../src/data";
+import { loadAthlete, shardOf, type Athlete, type IndexRider, type Site } from "../src/data";
 import { isRid, makeIds, type Ids, type IdMap } from "../src/ids";
 
 export interface D1Result<T> { results: T[] }
@@ -30,45 +30,45 @@ const initialized = new WeakSet<D1>();
 // the tracks that follow use the signed token instead, so they never reach intervals.icu.
 const PER_IP_HOUR = 10, ALL_HOUR = 200;
 
+export const thisHour = () => Math.floor(Date.now() / 3_600_000);
+/** The visitor's IP, under a prefix so each limit counts on its own ("" for the key checks). */
+export const visitor = (ctx: Ctx, prefix = "") => prefix + (ctx.request.headers.get("cf-connecting-ip") || "unknown");
+
+/** Count one more hit for `who` this hour in the hits table, and return the new count. */
+export async function hit(db: D1, who: string, hour = thisHour()): Promise<number> {
+  const r = await db.prepare(`INSERT INTO hits (ip, hour, n) VALUES (?, ?, 1)
+    ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`).bind(who, hour).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
 /** Refuse (429) when this visitor has checked too many keys this hour, or the global quota is already full.
  *  Does NOT increment the global "*" counter yet, so invalid keys cannot DoS legitimate users. */
 export async function limitedIp(ctx: Ctx): Promise<Response | null> {
   const db = ctx.env.DB!;
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const ip = ctx.request.headers.get("cf-connecting-ip") || "unknown";
-  const check = async () => {
-    const bump = db.prepare(`INSERT INTO hits (ip, hour, n) VALUES (?, ?, 1)
-      ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`);
-    return Promise.all([
-      bump.bind(ip, hour).first<{ n: number }>(),
-      db.prepare("SELECT n FROM hits WHERE ip = '*' AND hour = ?").bind(hour).first<{ n: number }>(),
-    ]);
-  };
-  let mine: { n: number } | null, all: { n: number } | null;
+  const hour = thisHour();
+  const check = () => Promise.all([
+    hit(db, visitor(ctx), hour),
+    db.prepare("SELECT n FROM hits WHERE ip = '*' AND hour = ?").bind(hour).first<{ n: number }>().then((r) => r?.n ?? 0),
+  ]);
+  let mine: number, all: number;
   try {
     [mine, all] = await check();
   } catch {
     await tables(db, ctx);
     [mine, all] = await check();
   }
-  if ((mine?.n ?? 0) > PER_IP_HOUR || (all?.n ?? 0) >= ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
+  if (mine > PER_IP_HOUR || all >= ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
   return null;
 }
 
 /** Increment the global hourly counter after a request's key has been validated against intervals.icu. */
 export async function bumpGlobal(ctx: Ctx): Promise<Response | null> {
   const db = ctx.env.DB!;
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const all = await db.prepare(`INSERT INTO hits (ip, hour, n) VALUES ('*', ?, 1)
-    ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`).bind(hour).first<{ n: number }>();
+  const hour = thisHour();
+  const all = await hit(db, "*", hour);
   if (hour % 6 === 0) await db.prepare("DELETE FROM hits WHERE hour < ?").bind(hour - 24).run();
-  if ((all?.n ?? 0) > ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
+  if (all > ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
   return null;
-}
-
-/** Refuse (429) when this visitor, or everyone together, has checked too many keys this hour. */
-export async function limited(ctx: Ctx): Promise<Response | null> {
-  return (await limitedIp(ctx)) || (await bumpGlobal(ctx));
 }
 
 async function secret(db: D1, envSecret?: string): Promise<CryptoKey> {
@@ -85,7 +85,8 @@ async function secret(db: D1, envSecret?: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** Bytes as base64url without padding. */
+export const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** A short-lived token saying "this intervals.icu account may save for this rider", so the
@@ -125,9 +126,7 @@ export async function staticJSON<T>(ctx: Ctx, path: string): Promise<T | null> {
 export async function siteIds(ctx: Ctx): Promise<Ids> { return makeIds((await staticJSON<IdMap>(ctx, "ids.json")) || {}); }
 
 /** The data files' key for our rider id (a TurrittID until rivals.py moves to our ids), or null. */
-export async function dataKey(ctx: Ctx, rid: string, index?: IndexRider[] | null): Promise<string | null> {
-  index ??= await staticJSON<IndexRider[]>(ctx, "riders/index.json");
-  if (!index) return null;
+export async function dataKey(ctx: Ctx, rid: string, index: IndexRider[]): Promise<string | null> {
   const keys = new Set(index.map((r) => r.id));
   return (await siteIds(ctx)).toKey(rid, (k) => keys.has(k));
 }
@@ -216,17 +215,24 @@ export async function activities(key: string, oldest: string, newest: string): P
   } catch { return null; }
 }
 
-/** A rider's results from the site's own static data files, by our rider id. */
+/** A rider's results from the site's own static data files, by our rider id. The shard is worked out from
+ *  the data key (shardOf), so the 2.7 MB search index is never read; each file is fetched once per call. */
 export async function athleteFor(ctx: Ctx, rid: string): Promise<Athlete | null> {
-  const get = async <T,>(path: string): Promise<T> => {
-    const r = await ctx.env.ASSETS.fetch(new URL(`/data/${path}`, ctx.request.url).toString());
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    return r.json() as Promise<T>;
+  const files = new Map<string, Promise<unknown>>();
+  const get = <T,>(path: string): Promise<T> => {
+    if (!files.has(path)) files.set(path, staticJSON(ctx, path).then((v) => { if (v == null) throw new Error(`${path} not found`); return v; }));
+    return files.get(path) as Promise<T>;
   };
   try {
-    const [site, index] = await Promise.all([get<Site>("site.json"), get<IndexRider[]>("riders/index.json")]);
-    const key = await dataKey(ctx, rid, index);
-    return key ? await loadAthlete(key, site, index, get) : null;
+    const [site, map] = await Promise.all([get<Site>("site.json"), get<IdMap>("ids.json").catch(() => ({} as IdMap))]);
+    // The same order as Ids.toKey: our id if the data is keyed by it, else the TurrittID it maps to.
+    for (const key of [rid, map[rid]]) {
+      if (!key) continue;
+      const shard = shardOf(key);
+      const inData = site.profiles.includes(key) || key in await get<Record<string, unknown>>(`riders/shard-${shard}.json`).catch(() => ({}));
+      if (inData) return await loadAthlete(key, site, [{ id: key, name: "", club: "", races: 0, shard }], get);
+    }
+    return null;
   } catch { return null; }
 }
 

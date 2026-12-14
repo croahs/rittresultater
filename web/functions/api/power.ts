@@ -22,11 +22,11 @@
 // {enabled: false} and the page falls back to watts that aren't saved.
 
 import { BAD_KEY, NO_DB, account, activities, athleteFor, body, bumpGlobal, isRider, json, limitedIp, riderFrom, signToken, tables, type ActivitySummary, type Ctx } from "../../server/lib";
-import { nextDay, raceKeyOf, secs } from "../../src/intervals";
+import { RIDE_TYPES, nextDay, secs } from "../../src/intervals";
+import { raceKey } from "../../src/data";
 
 type Row = { race_key: string; np: number; ap: number };
 type In = { race_key: string; np?: unknown; ap?: unknown; speed?: unknown; km?: unknown };
-const RIDES = new Set(["Ride", "VirtualRide", "GravelRide", "MountainBikeRide"]);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const within = (v: number, ref: number | undefined, lo: number, hi: number) => !!ref && v >= ref * lo && v <= ref * hi;
 
@@ -34,7 +34,8 @@ const within = (v: number, ref: number | undefined, lo: number, hi: number) => !
 // summaries intervals.icu gives for the same account and date. Over the race window,
 // power and speed sit a bit above the whole file (no dead time before the start or
 // after the finish), so the bands are wide enough for that but not for made-up numbers.
-function checkPower(r: In, acts: ActivitySummary[]): Row | null {
+// Exported for scripts/test.mjs.
+export function checkPower(r: In, acts: ActivitySummary[]): Row | null {
   const np = num(r.np), ap = num(r.ap);
   if (np == null || ap == null || !Number.isInteger(np) || !Number.isInteger(ap) || ap > np + 5) return null;
   return acts.some((a) => within(np, a.icu_weighted_avg_watts, 0.85, 1.5) && within(ap, a.icu_average_watts, 0.85, 1.7))
@@ -44,9 +45,9 @@ function checkSpeed(r: In, acts: ActivitySummary[]): number | null {
   const v = num(r.speed);
   return v != null && acts.some((a) => within(v, (a.average_speed || 0) * 3.6, 0.85, 1.6)) ? v : null;
 }
-function checkKm(r: In, acts: ActivitySummary[]): number | null {
+export function checkKm(r: In, acts: ActivitySummary[]): number | null {
   const km = num(r.km);
-  return km != null && acts.some((a) => km * 1000 <= (a.distance || 0) * 1.02) ? km : null;
+  return km != null && km > 0 && acts.some((a) => km * 1000 <= (a.distance || 0) * 1.02) ? km : null;
 }
 
 export async function onRequestGet(ctx: Ctx) {
@@ -72,14 +73,15 @@ export async function onRequestPost(ctx: Ctx) {
   if (!env.DB) return NO_DB();
   const b = await body<{ rows?: unknown; show?: unknown }>(ctx, 64_000);
   if (!b) return BAD_KEY();
+  // The per-visitor limit comes first: loading the rider's results is the expensive part of a request.
+  const ipStop = await limitedIp(ctx);
+  if (ipStop) return ipStop;
   const a = await athleteFor(ctx, b.rider);
   if (!a) return json({ error: "Fant ikke rytteren." }, 404);
-  const raceSecs = new Map(a.results.map((r) => [raceKeyOf(r), secs(r.time) || null]));
+  const raceSecs = new Map(a.results.map((r) => [raceKey(r), secs(r.time) || null]));
   const keys = new Set(raceSecs.keys());
   const input = (Array.isArray(b.rows) ? b.rows as In[] : []).filter((r) => r && typeof r.race_key === "string" && keys.has(r.race_key)).slice(0, 400);
   if (!input.length) return json({ error: "Ingen gyldige ritt å lagre." }, 400);
-  const ipStop = await limitedIp(ctx);
-  if (ipStop) return ipStop;
   const me = await account(b.key);
   if (me instanceof Response) return me;
   const globalStop = await bumpGlobal(ctx);
@@ -92,7 +94,7 @@ export async function onRequestPost(ctx: Ctx) {
   const dates = input.map((r) => r.race_key.slice(0, 10)).sort();
   const acts = await activities(b.key, dates[0], nextDay(dates[dates.length - 1]));
   if (!acts) return json({ error: "Fikk ikke kontakt med intervals.icu. Prøv igjen." }, 502);
-  const onDate = (d: string) => acts.filter((x) => RIDES.has(x.type || "") && (x.start_date_local || "").slice(0, 10) === d);
+  const onDate = (d: string) => acts.filter((x) => RIDE_TYPES.has(x.type || "") && (x.start_date_local || "").slice(0, 10) === d);
   const rows: Row[] = [], rides: { race_key: string; speed: number | null; km: number | null; secs: number | null }[] = [];
   for (const r of input) {
     const day = onDate(r.race_key.slice(0, 10));
