@@ -60,9 +60,11 @@ _RANGE_NOT_AGE = re.compile(r"(?:pulje|startnr\.?|nr\.?|kl\.?|etappe|stage|heat|
 _CLASS_RANGE = re.compile(_CLASS + r"(\d{1,2})" + _SEP + r"(\d{1,2})" + _NOT_AGE, re.I)  # "M15/16", "Menn 11-12"
 _CLASS_AGE = re.compile(_CLASS + r"(\d{1,2})" + _NOT_AGE + _OPEN + r"(?!" + _SEP + r"\d)", re.I)  # "M10", "K 9"
 _BORN = re.compile(_CLASS + r"((?:19|20)\d\d)(?:" + _SEP + r"((?:19|20)\d\d))?(?!\d)", re.I)  # "G2003", "G2003-2004"
-_BORN_RANGE = re.compile(r"(?<![\d.,:/])((?:19|20)\d\d)" + _SEP + r"((?:19|20)\d\d)(?!\d)")  # "Rakettlaget 2013-2014"
+_BORN_RANGE = re.compile(r"(?<![\d.,:/])((?:19|20)\d\d)" + _SEP + r"((?:19|20)\d\d)(?!\d)", re.I)  # "Rakettlaget 2013-2014"
 # A class that names an age or an adult category; one that doesn't (Trim, Familie, none) takes its stage's.
-_AGE_WORD = re.compile(r"\d|junior|jr\b|senior|elite|master|sport|para|mosjon|ekspress|herre|dame|menn|mann\b|kvinne", re.I)
+# Only a number shaped like an age counts ("M17-29", "K 19+", "U21", "17 år"), not "Trim 27 km" or "Pulje 1".
+_AGE_WORD = re.compile(_CLASS + r"\d{1,2}(?!\d)|(?<![\d.,:])\d{1,2}\s*(?:år|\+|[-–]\s*\d{1,2}" + _NOT_AGE + r")"
+                       r"|(?<!\w)u\s?-?\d{2}(?!\d)|junior|jr\b|senior|elite|master|sport|para|mosjon|ekspress|herre|dame|menn|mann\b|kvinne", re.I)
 _YEARS = re.compile(r"(?<![\d.,:])(\d{1,2})\s*år(?!s)(?!\s*\+)(?!\s*(?:og|eller)\s+(?:eldre|over|oppover|opp\b))",
                     re.I)  # "10 år", "15/16 år" (not "fra 16 år", "13 år +")
 _FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|(?<!\d)(?<!\d\s)\bmin\.?|\bminimum|\baldersgrense)"
@@ -97,15 +99,17 @@ def is_youth_name(name, year=None):
     """True when a raceresult list name says youth in one of its "|" parts: in words (Ungdom, barn,
     Gutter) or as a class (U16, M15-16, M10). Bare numbers in a list name are menu numbers, dates and
     rounds, not ages, so bare ranges and years don't count."""
-    return any(_named_youth(p.strip()) or _born_youth(p, year) for p in (name or "").split("|"))
+    return any(_named_youth(p.strip()) or _born_youth(p, year, bare=False) for p in (name or "").split("|"))
 
 
-def _born_youth(s, year):
+def _born_youth(s, year, bare=True):
     """A birth year after a class letter or word, the youngest of a range; a bare range of years only
-    with the race year, since without it "2013-2014" could be a season."""
-    if any(not year or 0 < year - int(hi or lo) < 17 for lo, hi in _BORN.findall(s)):
+    with the race year and only when it looks like a class (a few years, the youngest 3 or older), since
+    "2013-2014" could be a season and "Vintercup 2024-2025" or "1940-2010" are not birth years of kids."""
+    if any(not year or 0 < year - max(int(lo), int(hi or lo)) < 17 for lo, hi in _BORN.findall(s)):
         return True
-    return bool(year) and any(int(lo) <= int(hi) and 0 < year - int(hi) < 17 for lo, hi in _BORN_RANGE.findall(s))
+    return bare and bool(year) and any(abs(int(hi) - int(lo)) <= 5 and 3 <= year - max(int(lo), int(hi)) < 17
+                                       for lo, hi in _BORN_RANGE.findall(s))
 
 
 def _named_youth(s):

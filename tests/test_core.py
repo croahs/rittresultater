@@ -181,22 +181,31 @@ class TestPiiAndScrapers(unittest.TestCase):
         """A class by year of birth ("G2003", "G2003-2004") counts by the age the youngest turns in the race
         year; without the year, any class with a birth year counts (none is an adult class in the data)."""
         for cls, year in (("G2003", 2015), ("J2008", 2020), ("M2005", 2018), ("Gutter 2010", 2024), ("G2003", None),
-                          ("M1980", None), ("G2003-2004", 2020), ("G2009/2010", 2026), ("Rakettlaget 2013-2014", 2026)):
+                          ("M1980", None), ("G2003-2004", 2020), ("G2009/2010", 2026), ("Rakettlaget 2013-2014", 2026),
+                          ("G2010-2009", 2026), ("Rakettlaget 2013 TIL 2014", 2026)):
             self.assertTrue(eqtiming.is_youth(cls, year), f"expected youth: {cls} in {year}")
         for cls, year in (("G2003", 2020), ("M1980", 2020), ("Menn 2024", 2024), ("ML2024", 2024), ("M30-34", 2020),
-                          ("K2010", 2010), ("Rakettlaget 2013-2014", None), ("Sesong 2023-2024", 2024)):
+                          ("K2010", 2010), ("Rakettlaget 2013-2014", None), ("Sesong 2023-2024", 2024),
+                          ("Vintercup 2024-2025", 2026), ("Jubileum 2015-2025", 2026), ("1940-2010", 2026)):
             self.assertFalse(eqtiming.is_youth(cls, year), f"expected adult: {cls} in {year}")
         self.assertTrue(eqtiming.is_youth_name("Resultater|G2010", 2020))
         self.assertFalse(eqtiming.is_youth_name("Online|RITT4 2024", 2024))
+        self.assertFalse(eqtiming.is_youth_name("Resultater|Rakettlaget 2013-2014", 2026))  # bare years: not in list names
 
     def test_eqtiming_is_youth_row_by_stage(self):
         """A class that says nothing of age (Trim, Familie, none) takes its stage's age: "Barneritt"."""
         for cls, stage in (("Trim", "Barneritt"), ("Familie ", "Barnehelten"), ("", "Mosjøen Sti 6-9år 1,6km"),
-                           ("Utenfor konkurranse", "Fellesstart M 15-16"), ("M15-16", "Ritt")):
+                           ("Utenfor konkurranse", "Fellesstart M 15-16"), ("M15-16", "Ritt"),
+                           # a number that is no age (distance, wave, start time, team size) says nothing either
+                           ("Trim 27 km", "Landsbyens ungdomsritt 27"), ("Familie 1,6 km", "Barnehelten"),
+                           ("Pulje 1", "Barneritt"), ("Trim kl. 10.00", "Barneritt"), ("1. klasse", "Barneritt"),
+                           ("2`er lag", "Barneritt")):
             self.assertTrue(eqtiming.is_youth_row(cls, stage, 2020), f"expected youth: {cls} in {stage}")
         for cls, stage in (("K Junior", "M15-16/K-Junior"), ("Herre 60 km", "Halvhelten 56 km / Ungdomshelten M15 og M16"),
                            ("M Ekspress 1", "M15-16/MK Ekspress 1"), ("Trim Menn", "Barn 11 km"), ("Trim", "Turritt 50 km"),
-                           ("Trim", None)):
+                           ("Trim", None), ("M17-29", "K15-16/K Sport"), ("K 19+ åpen", "4 runder M/K 15-16 og K17+"),
+                           ("M15+ Åpen Klasse", "Heat 1 UngdomsCross/Åpen Klasse"), ("K U21", "M15/16 + KJunior + KU21"),
+                           ("M60+", "MK15-16/K-Jun/K17+/M60+"), ("17 år og eldre", "Ungdomsrittet"), ("KJunior", "Ungdom")):
             self.assertFalse(eqtiming.is_youth_row(cls, stage, 2020), f"expected adult: {cls} in {stage}")
 
     def test_eqtiming_is_youth_name(self):
