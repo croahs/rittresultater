@@ -35,14 +35,15 @@ export default function Development({ a, isMe, onPower, onSaved }: { a: Athlete;
             <div className="section-head"><div><h2 className="h-card">Tid bak vinneren</h2><p className="note" style={{ margin: 0 }}>Lavere er bedre</p></div></div>
             <RaceChart rows={rows.filter((r) => r.behind != null)} value={(r) => r.behind!} max={niceMax(rows.map((r) => r.behind ?? 0))} unit=" %" label="bak vinneren" invert />
           </section>
-          <section className="card card-pad section" id="watt" style={{ scrollMarginTop: 80 }}>
-            <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? ". Hentet fra intervals.icu i denne nettleseren, ikke lagret" : ""}</p></div></div>
-            {a.power ? <PowerChart rows={rows} /> : <Connect a={a} isMe={isMe} onPower={onPower} onSaved={onSaved} onNote={setPowerNote} />}
-            {a.power && powerNote && <p className="note" role="status" style={{ margin: 0 }}>{powerNote}</p>}
-            {(a.savedPower || a.savedHidden || !!a.savedClipYears?.length) && <Manage a={a} />}
-          </section>
         </>
       )}
+      {/* Shown with any number of races: a rider with one race can still fetch, save or delete watts. */}
+      <section className="card card-pad section" id="watt" style={{ scrollMarginTop: 80 }}>
+        <div className="section-head"><div><h2 className="h-card">Watt per ritt</h2><p className="note" style={{ margin: 0 }}>Normalisert watt (NP) og snittwatt over selve rittet{a.savedPower ? `. Hentet fra intervals.icu og lagret av ${firstName(a.name)}` : a.livePower ? ". Hentet fra intervals.icu i denne nettleseren, ikke lagret" : ""}</p></div></div>
+        {a.power ? <PowerChart rows={rows} /> : <Connect a={a} isMe={isMe} onPower={onPower} onSaved={onSaved} onNote={setPowerNote} />}
+        {a.power && powerNote && <p className="note" role="status" style={{ margin: 0 }}>{powerNote}</p>}
+        {(a.savedPower || a.savedHidden || !!a.savedClipYears?.length) && <Manage a={a} />}
+      </section>
       <SameRace a={a} who={who} />
     </>
   );
