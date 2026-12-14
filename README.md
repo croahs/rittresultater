@@ -17,8 +17,8 @@ python3 update.py      # every rider in riders.json; or: python3 update.py 17110
 - `race_results_auto.csv` is the rebuilt sheet; `turritt_vs_sheet.md` lists where Turritt disagrees with it.
 - `cache/turritt.json` caches every Turritt page fetched. Published results never change, so each race is fetched once and never again. Keep this file committed.
 - Without `INTERVALS_API_KEY`, placings are still written; power and speed are left blank.
-- Rivals: `python3 rivals.py` writes `rivals.json` (head-to-head per opponent, race by race), `rivals.csv` (one row per opponent, `rival_rank` for the closest ones) and `race_analysis.csv` (share of the field beaten per race, with type, field size, climbing). `python3 rivals.py søk <navn>` searches opponents. Uses only cached lists, no requests: a race comes from its own timer (EQ Timing, raceresult or Birken, via `data/registry.json`) when that list is cached and no head-to-heads would be lost (or the registry row says `trust_timer`: the organizer's list is the official one), else from the Turritt cache; each run logs which races moved. Riders in lists without ids (raceresult, Birken) get our id through `riderids.py` ("named" in `data/aliases.json`: same name and time as in the race's Turritt list). Riders are matched on our own id from `data/aliases.json`.
-- Season clip: `python3 season_clip.py race_results_auto.csv season_clip.json [year]` writes every race of the year as a GPS track cut to the race window (from the gun to the official finish time), and `... season_clip.html` writes a standalone page. `season_clip.js` (`SeasonClip.mount(el, data)`, needs Leaflet) plays them all at once on one race clock, so the dashboard can show it as a tab.
+- Rivals: `python3 rivals.py` writes `rivals.json` (Pedår's head-to-head per opponent, race by race; an intermediate for `export_web.py`, not kept in git). `python3 rivals.py søk <navn>` searches opponents. Uses only cached lists, no requests: a race comes from its own timer (EQ Timing, raceresult or Birken, via `data/registry.json`) when that list is cached and no head-to-heads would be lost (or the registry row says `trust_timer`: the organizer's list is the official one), else from the Turritt cache; each run logs which races moved. Riders in lists without ids (raceresult, Birken) get our id through `riderids.py` ("named" in `data/aliases.json`: same name and time as in the race's Turritt list). Riders are matched on our own id from `data/aliases.json`.
+- Season clip: `python3 season_clip.py race_results_auto.csv season_clip.json [year]` writes every race of the year as a GPS track cut to the race window (from the gun to the official finish time); it needs the intervals.icu key and is run by hand. `season_clip.js` (`SeasonClip.mount(el, data)`, needs Leaflet) plays them all at once on one race clock; the web app loads it as its Sesongklipp tab.
 - Every rider, for the dashboard: `python3 rivals.py` also writes `data/`:
   - `data/races.json`: each race (id, name, ISO date, type, distance, climbing) with its full result list as rows `[turritt_id, name, club, age_class, class, time_s]` (time `null` = DNF). Enough to compute head-to-head between any two riders in the browser.
   - `data/riders/index.json`: `[{id, name, club, age_class, races, shard}]` for search, most races first.
@@ -27,10 +27,10 @@ python3 update.py      # every rider in riders.json; or: python3 update.py 17110
 
 ## Dashboard (web/)
 
-The dashboard is a static Vite + React + TypeScript site in `web/`. It reads only JSON: `data/riders/` (from `rivals.py`) and `data/site/` (from `python3 export_web.py`: your results with power, points races, rivals and season clips). `cd web && pnpm install && pnpm build` writes `web/dist/`; `pnpm dev` runs it locally. Publishing on Cloudflare Pages is described in `docs/DEPLOY.md`. Riders' YouTube videos are hand-kept in `data/videos.json`: `channels` maps a rider id to a channel URL (shown as an icon by the rider's name), and `races` lists `{date, race, videos: [{rid, url}]}`. A race is matched on date and name, so a video shows in the race detail for everyone who rode that race, and plays in place (youtube-nocookie) only when tapped. Add a line there when a new video is up. The older single-file page (`dashboard.py`, `dashboard_template.html`) still builds, but the web app replaces it.
+The dashboard is a static Vite + React + TypeScript site in `web/`. It reads JSON that `web/scripts/copy-data.mjs` copies in at build time: `data/riders/`, `data/races.json`, `data/summary.json` and `data/ids.json` (from `rivals.py` and `riderids.py`), `data/site/` (from `python3 export_web.py`: your results with power, points races, rivals and season clips), `data/videos.json` and `data/land/`. Saved watts and the fetch queue go through the Pages Functions in `web/functions/api/` and a D1 database (`docs/DEPLOY.md`). `cd web && pnpm install && pnpm build` writes `web/dist/`; `pnpm dev` runs it locally. Publishing on Cloudflare Pages is described in `docs/DEPLOY.md`. Riders' YouTube videos are hand-kept in `data/videos.json`: `channels` maps a rider id to a channel URL (shown as an icon by the rider's name), and `races` lists `{date, race, videos: [{rid, url}]}`. A race is matched on date and name, so a video shows in the race detail for everyone who rode that race, and plays in place (youtube-nocookie) only when tapped. Add a line there when a new video is up.
 
 Output:
-- `data/results.json`: what the dashboard reads (schema below).
+- `data/results.json`: every followed rider's races (schema below); `rivals.py` and `export_web.py` read it.
 - `race_results_auto.csv`: Pedår's rebuilt sheet; `turritt_vs_sheet.md` lists where Turritt disagrees with his hand sheet (`race_results_original.csv`). Other riders get `data/csv/<id>.csv`.
 - `points_races.csv`: SSK Cup, a points race (no times), from raceresult.
 
@@ -40,12 +40,12 @@ Output:
 
 ## Weekly update
 
-`.github/workflows/update-data.yml` runs Mondays 05:00 UTC and on "Run workflow". It does nothing until the repository secret `INTERVALS_API_KEY` is set (Settings > Secrets and variables > Actions). A run without a rider's key keeps that rider's earlier watts.
+`.github/workflows/update-data.yml` runs Mondays 05:00 UTC and on "Run workflow". It runs the unit tests, then `update.py`, `rivals.py` and `export_web.py`, and commits the data. Without the repository secret `INTERVALS_API_KEY` (Settings > Secrets and variables > Actions) placings still update and each rider keeps their earlier watts. A source that fails during the run (EQ Timing down, a cache file that won't parse) fails the run, so nothing half-built is committed.
 
 ## Caching (be gentle)
 
 Published results never change, so each result list is fetched once and kept in git:
-`cache/turritt.json`, `cache/eqtiming.json`, `cache/raceresult.json`, `cache/raceresult_events.json`, `cache/birken.json`. The watts computed per ride are kept in `cache/metrics.json`, so old rides are never fetched again (raw ride files in `cache/intervals/` stay out of git). A normal week costs one request each to Turritt, EQ Timing and intervals.icu, with 2 s between requests.
+`cache/turritt.json`, `cache/eqtiming.json`, `cache/raceresult.json`, `cache/raceresult_events.json`, `cache/ultimate.json`, `cache/birken.json`. The watts computed per ride are kept in `cache/metrics.json`, so old rides are never fetched again (raw ride files in `cache/intervals/` stay out of git). These files are read and written through `jsonio.py`: a missing file starts empty, a file that won't parse stops the run, and every write is atomic. A normal week costs no request to Turritt, two to EQ Timing per rider with an EQ id (the rider's history, read once for races and once for points races), and one to intervals.icu per rider with a key, plus one per new race; 2 s between requests.
 
 ## data/results.json
 
@@ -66,4 +66,4 @@ Published results never change, so each result list is fetched once and kept in 
 - `series` joins the same race across years.
 - `avg_power`/`np` are null when the rider has no power data or doesn't publish it.
 - Placing rules: DNS dropped, DNF counted and placed behind finishers; `class` is the race you rode (bike-type or distance groups split out), `overall` all sibling races of the event.
-- Power and speed cover the race window only: the stretch of the ride file as long as the official time that covers the most distance. Speed = GPS distance in that window / official time.
+- Power and speed cover the race window: the stretch of the ride file as long as the official time that covers the most distance. Speed = GPS distance in that window / official time. When no window is found (no streams), power falls back to intervals.icu's whole-ride averages and speed is left as it was; the result is cached in `cache/metrics.json`, so such a ride stays that way.
