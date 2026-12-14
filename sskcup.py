@@ -15,7 +15,6 @@ Riders without an intervals.icu key get placing and points from the lists alone.
 The lap window per ride is cached in cache/metrics.json like the other races.
 """
 import datetime
-import json
 import os
 import re
 import time

@@ -7,7 +7,6 @@ The rows have the same shape as eqtiming.races(), so build.py adds them the same
 """
 import bisect
 import html
-import json
 import os
 import re
 import time

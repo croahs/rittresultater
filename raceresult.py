@@ -6,7 +6,6 @@ and cached for good in cache/raceresult_events.json. The rows have the same shap
 eqtiming.races(), so build.py adds them the same way.
 SSK Cup (points races) is on raceresult too, but lives in sskcup.py.
 """
-import json
 import os
 import re
 import time
