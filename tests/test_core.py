@@ -140,9 +140,18 @@ class TestBuildAndUpdate(unittest.TestCase):
 class TestPiiAndScrapers(unittest.TestCase):
     def test_eqtiming_is_youth(self):
         for cls in ("G6-9", "J6-9", "M10", "K10", "M11-12", "K11-12", "M13-14", "M15-16", "Menn 15-16",
-                    "Aktiv menn 10", "Aktiv kvinner 15-16", "Trim (barn)"):
+                    "Aktiv menn 10", "Aktiv kvinner 15-16", "Trim (barn)",
+                    # free-form names organisers use (from the harvested lists)
+                    "M15/16", "M 11´12", "MK9-10", "M/K 6-9", "Rekrutt 8-9", "Minirekrutt 3-5 år", "Mini7-9",
+                    "Sykkelkross, M15-16", "M6-9 (2 km)", "Menn 15-16 Individuell tempo", "Ungdom", "13-16",
+                    "Åpen klasse, M13-14", "Kvinne 15 Tur", "U16", "Under 9 år", "Barne - Familie (12 km)",
+                    "Gjesterytter11-12", "1-4 klasse", "G0-6", "M12-17"):
             self.assertTrue(eqtiming.is_youth(cls), f"expected youth: {cls}")
-        for cls in ("M17+", "K17-19", "M 17-19", "M20-24", "K30-39", "M Senior", "K Junior", "Trim kl. 10.00"):
+        for cls in ("M17+", "K17-19", "M 17-19", "M20-24", "K30-39", "M Senior", "K Junior", "Trim kl. 10.00",
+                    "U23", "M Junior elite", "Trim 14+", "Menn Mosjon 16 år +", "Herrer 16 år og eldre, 2 runder",
+                    "M 15 og oppover", "M10-99", "35K Familieritt 10-99 år", "52.7 km M40-44", "M 1 runde",
+                    "Men Pro 1/2/3", "M Ekspress 1", "Pulje 2", "Master M30-34", "Follorittet Tur P1 under 1.55",
+                    "2-mans lag menn under 110 år", "Minimax Cycling Team", "Barnes"):
             self.assertFalse(eqtiming.is_youth(cls), f"expected adult: {cls}")
 
     def test_eqtiming_total_drops_dns_and_youth(self):

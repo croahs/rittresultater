@@ -31,22 +31,36 @@ OWN_RACE_GROUP = re.compile(r"\d\s*km|racer|tempo|rekrutt", re.I)
 # Classes in a list that ride their own distance (fewer laps, a shorter course): a rider in one is
 # placed within that class, as on the race page and in rivals (rivals.courses()).
 OWN_DISTANCE = re.compile(r"senior|junior|jr\b|^[mkgj]\s?-?(6-9|10|11-12|13-14|15-16)$", re.I)
-# Youth classes under 17 (6-9, 10, 11-12, 13-14, 15-16, barn): excluded before caching.
-_YOUTH_AGE = re.compile(
-    r"^(?:(?:aktiv\s+)?(?:menn|kvinner|gutter|jenter)\s+|[mkgj]\s?-?)(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?(?:\s*år)?$",
-    re.I,
-)
+# Youth classes (riders under 17): excluded before caching here and before storing in harvest.py.
+# Organisers write classes freely ("M15/16", "Rekrutt 8-9", "Sykkelkross, M15-16", "M6-9 (2 km)"),
+# so an age is looked for anywhere in the name, not only as the whole name. Tuned on the 3,664
+# class names of the harvested EQ lists (2008-2026).
+_KIDS = re.compile(r"\bbarn(?:e(?:ritt|hage|klasse)?|as)?(?![^\W_])|\b(?:mini)?rekrutt|\bknøtt|\bungdom|\brookie"
+                   r"|\bmini(?=[\s\d-]|rekrutt)|\b\d-\d\s*klasse", re.I)
+_UNDER = re.compile(r"(?:(?<![\w.])u\s?|\bunder\s+)(\d{1,2})(?!\d)(?![.,:]\d)", re.I)  # U16, "under 13" (not "under 1.55")
+# Not an age: a distance, a time, a lap count, or an open class ("14+", "16 år og eldre").
+_NOT_AGE = r"(?!\d)(?![.,:]\d)(?!\s*\+)(?!\s*(?:km|k\b|t\b|min|kl|h\b|runde|år\s*\+|(?:år\s+)?og\s+(?:eldre|over|oppover)))"
+_SEP = r"\s*(?:[-–/´'’]|til)\s*"
+_CLASS = (r"(?:\b(?:[mkgj]|mk|km|m/k|k/m)\s?-?\s?"
+          r"|\b(?:menn|kvinner?|gutter|gutt|gutar|jenter?|herrer|damer|boys|girls|åpen|aktiv)\s+)")
+_RANGE = re.compile(r"(?<![\d.,:/-])(\d{1,2})\s*(?:[-–]|til)\s*(\d{1,2})" + _NOT_AGE, re.I)  # "13-16", "6-9 år"
+_CLASS_RANGE = re.compile(_CLASS + r"(\d{1,2})" + _SEP + r"(\d{1,2})" + _NOT_AGE, re.I)  # "M15/16", "Menn 11-12"
+_CLASS_AGE = re.compile(_CLASS + r"(\d{1,2})" + _NOT_AGE + r"(?!" + _SEP + r"\d)", re.I)  # "M10", "K 9"
 
 
 def is_youth(age_class):
-    """True for youth classes under 17 (e.g. G6-9, J6-9, M10, K11-12, M13-14, M15-16, Trim (barn))."""
+    """True for a class riders under 17 ride in: an age range starting under 17 (open ranges such as
+    10-99 or 13-99 excepted, they mix every age like Trim), one age under 17 after a class letter or
+    word, U16-style, or a kids' word (barn, rekrutt, ungdom, mini, rookie). Juniors (17-18) are not youth."""
     s = (age_class or "").strip()
     if not s:
         return False
-    if re.search(r"\bbarn\b", s, re.I):
+    if _KIDS.search(s) or any(int(n) <= 18 for n in _UNDER.findall(s)):
         return True
-    m = _YOUTH_AGE.match(s)
-    return bool(m and int(m.group(2) or m.group(1)) < 17)
+    for p in (_RANGE, _CLASS_RANGE):
+        if any(int(lo) < 17 and int(lo) <= int(hi) < 30 for lo, hi in p.findall(s)):
+            return True
+    return any(int(n) < 17 for n in _CLASS_AGE.findall(s))
 # Points races: everyone who scores gets the race's time, so the time says nothing about the
 # placing. They are read as points races (kermesse()), not as timed races (races()).
 POINTS_RACE = re.compile(r"kermesse", re.I)
