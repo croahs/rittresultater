@@ -43,6 +43,7 @@ import requests
 
 import build
 import eqtiming
+import jsonio
 import raceresult
 import registry
 import riderids
@@ -227,9 +228,7 @@ def main():
         if ssk:
             rider["ssk_cup"] = {"name": ssk}
         conf["riders"].append(rider)
-        with open(update.RIDERS_FILE, "w", encoding="utf-8") as f:
-            json.dump(conf, f, ensure_ascii=False, indent=2)
-            f.write("\n")
+        jsonio.dump(update.RIDERS_FILE, conf, end="\n", ensure_ascii=False, indent=2)
         try:
             with contextlib.redirect_stdout(sys.stderr):  # stdout is only the built ids
                 data = update.main((site_id,))
@@ -243,14 +242,11 @@ def main():
             built.append(site_id)
         except Exception as e:  # keep the rider out rather than half-built
             conf["riders"] = [r for r in conf["riders"] if r.get("id") != site_id]
-            with open(update.RIDERS_FILE, "w", encoding="utf-8") as f:
-                json.dump(conf, f, ensure_ascii=False, indent=2)
-                f.write("\n")
+            jsonio.dump(update.RIDERS_FILE, conf, end="\n", ensure_ascii=False, indent=2)
             log(f"queue: request {req['id']} failed: {e}")
             finish(req["id"], "failed", str(e) if isinstance(e, RuntimeError) else "Noe gikk galt da rittene ble hentet. Prøv igjen senere.")
     eqtiming.list_budget = None
-    with open(BUILT_FILE, "w", encoding="utf-8") as f:
-        json.dump(done, f)
+    jsonio.dump(BUILT_FILE, done)
     return built
 
 

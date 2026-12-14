@@ -14,6 +14,7 @@ import time
 
 import requests
 
+import jsonio
 import raceresult
 from ageclass import decade
 
@@ -21,11 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.path.join(HERE, "cache", "ultimate.json")
 DATA = "https://live.ultimate.dk/desktop/front/data.php"
 PAUSE = 2
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 def result_list(event, distance):
@@ -51,9 +48,7 @@ def result_list(event, distance):
                 break
             start = len(out)
         _cache[key] = out
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 
@@ -100,9 +95,7 @@ def smartres_list(event, distance):
             r[0] = str(1 + bisect.bisect_left(times, s)) if s is not None else "DNF"
         out.sort(key=lambda r: (secs(r[4]) is None, secs(r[4]) or 0))
         _cache[key] = out
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 

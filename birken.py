@@ -21,6 +21,7 @@ import time
 
 import requests
 
+import jsonio
 import raceresult
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,17 +32,11 @@ PAUSE = 2
 CLASSES = {"M17": "M17-29", "K17": "K17-29", "M30": "M30-39", "K30": "K30-39", "M40": "M40-49", "K40": "K40-49",
            "M50": "M50-59", "K50": "K50+", "M60": "M60+", "ME": "M Elite", "KE": "K Elite"}
 NO_TIME = {"LEDU"}  # companions without a time
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 def _save():
-    os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-        json.dump(_cache, f, ensure_ascii=False)
+    jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
 
 
 def _get(method, f):

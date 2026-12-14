@@ -1,6 +1,7 @@
 """Data-safety tests for the pipeline (build, update, caches). No requests: sources are mocked."""
 import csv
 import datetime
+import json
 import os
 import tempfile
 import unittest
@@ -11,6 +12,8 @@ import requests
 import build
 import eqtiming
 import fetch_queue
+import jsonio
+import riderids
 import sync
 import update
 
@@ -91,6 +94,52 @@ class TestSourceFailureFailsLoudly(unittest.TestCase):
         with mock.patch("eqtiming._get", side_effect=requests.ConnectionError("down")):
             with self.assertRaises(requests.ConnectionError):
                 fetch_queue.eq_id_for("Test Rider")
+
+
+class TestJsonFiles(unittest.TestCase):
+    def test_missing_file_gives_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(jsonio.load(os.path.join(tmp, "none.json"), {"x": 1}), {"x": 1})
+
+    def test_truncated_file_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "cut.json")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write('{"riders": {"r1": {"name": "A')
+            with self.assertRaises(ValueError):
+                jsonio.load(p, {})
+
+    def test_truncated_aliases_raise_instead_of_reassigning_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "aliases.json")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write('{"next": 3, "riders": {"r1": {"name": "A')
+            with mock.patch.object(riderids, "ALIASES", p):
+                with self.assertRaises(ValueError):
+                    riderids.load()
+
+    def test_dump_is_atomic_and_keeps_formatting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "sub", "f.json")
+            obj = {"b": "ø", "a": [1, 2]}
+            jsonio.dump(p, obj, end="\n", ensure_ascii=False, indent=1)
+            with open(p, encoding="utf-8") as f:
+                self.assertEqual(f.read(), json.dumps(obj, ensure_ascii=False, indent=1) + "\n")
+            self.assertEqual(os.listdir(os.path.dirname(p)), ["f.json"])
+
+    def test_failed_write_keeps_old_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "f.json")
+            jsonio.dump(p, {"a": 1})
+            with self.assertRaises(TypeError):
+                jsonio.dump(p, {"a": object()})
+            self.assertEqual(jsonio.load(p), {"a": 1})
+
+    def test_gzip_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "f.json.gz")
+            jsonio.dump(p, {"a": "æ"}, ensure_ascii=False, separators=(",", ":"))
+            self.assertEqual(jsonio.load(p), {"a": "æ"})
 
 
 if __name__ == "__main__":

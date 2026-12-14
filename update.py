@@ -19,6 +19,7 @@ import sys
 
 import build
 import eqtiming
+import jsonio
 import riderids
 import sskcup
 import sync
@@ -236,11 +237,7 @@ def run_rider(rider, log):
 def main(only=()):
     log = lambda m: print(m, file=sys.stderr)
     riders = load_riders()
-    try:
-        with open(OUT, encoding="utf-8") as f:
-            old = json.load(f)
-    except (OSError, ValueError):
-        old = {"races": [], "points_races": []}
+    old = jsonio.load(OUT, {"races": [], "points_races": []})
     races, points = [], []
     for rider in riders:
         if only and rider["id"] not in only:
@@ -265,10 +262,7 @@ def main(only=()):
         "races": sorted(races, key=lambda x: (x["date"], x["rider_id"])),
         "points_races": sorted(points, key=lambda x: (x["date"], x["rider_id"])),
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    jsonio.dump(OUT, data, end="\n", ensure_ascii=False, indent=1)
     return data
 
 

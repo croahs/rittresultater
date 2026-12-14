@@ -27,6 +27,8 @@ from datetime import datetime
 import requests
 from urllib.parse import unquote_plus
 
+import jsonio
+
 BASE = "https://turritt.com/index.php"
 DNS_PLACE, DNS_TIME = 99998, 359990
 EXCLUDE_GROUP = re.compile(r"funksjon|trim|åpen klasse", re.I)
@@ -39,20 +41,14 @@ REGISTRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "reg
 s = requests.Session()
 s.headers["User-Agent"] = "rittresultater/0.1 (personal results sheet)"
 _last = 0.0
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 def _cached(key, fetch):
     """Return the cached value for key, or fetch, store and return it."""
     if key not in _cache:
         _cache[key] = fetch()
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 

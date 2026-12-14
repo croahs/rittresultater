@@ -24,6 +24,7 @@ import unicodedata
 
 import requests
 
+import jsonio
 import sync
 
 EVENT, KEY = "391696", "3edeb65ff357cd58e6d7f8c77340819c"
@@ -46,11 +47,7 @@ EARLIER = {2025: "311036", 2024: "263244", 2023: "179392"}
 # year's date moved back whole years of 52 weeks. The other rounds' dates are estimated that way.
 CONFIRMED = {"2025-04-23", "2025-08-20", "2025-09-03", "2024-04-24", "2024-09-18", "2023-04-26"}
 
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 def round_list(n):
@@ -63,9 +60,7 @@ def round_list(n):
         r.raise_for_status()
         _cache[key] = {g.split("_", 1)[1]: [[row[2].rstrip("."), row[3].split(" (")[0], row[6]] for row in rows]
                        for g, rows in r.json()["data"].items() if "_" in g and g.split("_", 1)[1]}
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 
@@ -100,9 +95,7 @@ def earlier_list(event, n):
         tc = f.index("ClubAndTeam") + 1  # this round's points follow the club (TIME182, LastSplit5, ...)
         _cache[key] = {g.split("_", 1)[1]: [[row[pc].rstrip("."), row[nc].split(" (")[0].strip(), row[tc]] for row in rows]
                        for g, rows in j["data"].items() if "_" in g and g.split("_", 1)[1]}
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as fh:
-            json.dump(_cache, fh, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 

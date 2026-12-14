@@ -19,6 +19,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import requests
 
+import jsonio
+
 INTERVALS = "https://intervals.icu/api/v1"
 RIDE_TYPES = {"Ride", "VirtualRide", "GravelRide", "MountainBikeRide"}
 
@@ -91,9 +93,7 @@ class Intervals:
                        params={"types": "time,watts,distance"})
         r.raise_for_status()
         data = {x["type"]: x["data"] for x in r.json()}
-        os.makedirs(cache_dir, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        jsonio.dump(path, data)
         return data
 
 

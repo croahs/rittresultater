@@ -13,13 +13,13 @@ rank = 1 + riders with a strictly faster time. "class" = the stage you rode
 (e.g. "Atlantic Gravel 140km"), narrowed to your start group when that
 group is its own race (10 km vs 5 km, Racer vs Tempo), not a seeded wave; the age class (M30-34 etc.) is kept separately.
 """
-import json
 import os
 import re
 import time
 
 import requests
 
+import jsonio
 from ageclass import decade
 
 BASE = "https://live.eqtiming.com/api"
@@ -55,11 +55,7 @@ CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "
 s = requests.Session()
 s.headers["User-Agent"] = "rittresultater/0.1 (personal results sheet)"
 _last = 0.0
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 class BudgetSpent(Exception):
@@ -165,9 +161,7 @@ def _total(event, stage):
 
 
 def _save():
-    os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-        json.dump(_cache, f, ensure_ascii=False)
+    jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
 
 
 def result_list(event, stage):
