@@ -1,8 +1,12 @@
 // GET /api/clip?rider=<id>&year=<yyyy>: the season clip (the same shape as the static
 // data/clips/<id>-<year>.json) built from GPS tracks the rider saved through /api/track.
 
-import { athleteFor, json, riderFrom, tables, type Ctx } from "../../server/lib";
+import { athleteFor, hit, json, riderFrom, tables, visitor, type Ctx } from "../../server/lib";
 import { TRACK_STEP, raceKeyOf } from "../../src/intervals";
+
+// Per visitor and hour, counted in the hits table under its own prefix. Loading a rider's results is the
+// expensive part of a clip, so a visitor gets plenty for browsing a few riders' seasons, but no more.
+const PER_IP_HOUR = 60;
 
 const secs = (t: string) => (/^\d+(?::\d{1,2}){1,2}$/.test(t) ? t.split(":").reduce((s, p) => s * 60 + Number(p), 0) : 0);
 
@@ -13,6 +17,7 @@ export async function onRequestGet(ctx: Ctx) {
   const rider = await riderFrom(ctx, q.get("rider"));
   if (!rider || !(year > 2000 && year < 2100)) return json({ error: "Ukjent rytter eller år." }, 400);
   await tables(env.DB, ctx);
+  if (await hit(env.DB, visitor(ctx, "clip:")) > PER_IP_HOUR) return json({ error: "For mange forespørsler. Prøv igjen om en time." }, 429);
   const { results } = await env.DB.prepare(`SELECT race_key, km, pts FROM ride JOIN owner USING (rider_id)
     WHERE rider_id = ? AND race_key LIKE ? AND ride.athlete_id = owner.athlete_id`)
     .bind(rider, `${year}-%`).all<{ race_key: string; km: number | null; pts: string }>();

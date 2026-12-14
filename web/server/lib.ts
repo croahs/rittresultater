@@ -30,39 +30,44 @@ const initialized = new WeakSet<D1>();
 // the tracks that follow use the signed token instead, so they never reach intervals.icu.
 const PER_IP_HOUR = 10, ALL_HOUR = 200;
 
+export const thisHour = () => Math.floor(Date.now() / 3_600_000);
+/** The visitor's IP, under a prefix so each limit counts on its own ("" for the key checks). */
+export const visitor = (ctx: Ctx, prefix = "") => prefix + (ctx.request.headers.get("cf-connecting-ip") || "unknown");
+
+/** Count one more hit for `who` this hour in the hits table, and return the new count. */
+export async function hit(db: D1, who: string, hour = thisHour()): Promise<number> {
+  const r = await db.prepare(`INSERT INTO hits (ip, hour, n) VALUES (?, ?, 1)
+    ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`).bind(who, hour).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
 /** Refuse (429) when this visitor has checked too many keys this hour, or the global quota is already full.
  *  Does NOT increment the global "*" counter yet, so invalid keys cannot DoS legitimate users. */
 export async function limitedIp(ctx: Ctx): Promise<Response | null> {
   const db = ctx.env.DB!;
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const ip = ctx.request.headers.get("cf-connecting-ip") || "unknown";
-  const check = async () => {
-    const bump = db.prepare(`INSERT INTO hits (ip, hour, n) VALUES (?, ?, 1)
-      ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`);
-    return Promise.all([
-      bump.bind(ip, hour).first<{ n: number }>(),
-      db.prepare("SELECT n FROM hits WHERE ip = '*' AND hour = ?").bind(hour).first<{ n: number }>(),
-    ]);
-  };
-  let mine: { n: number } | null, all: { n: number } | null;
+  const hour = thisHour();
+  const check = () => Promise.all([
+    hit(db, visitor(ctx), hour),
+    db.prepare("SELECT n FROM hits WHERE ip = '*' AND hour = ?").bind(hour).first<{ n: number }>().then((r) => r?.n ?? 0),
+  ]);
+  let mine: number, all: number;
   try {
     [mine, all] = await check();
   } catch {
     await tables(db, ctx);
     [mine, all] = await check();
   }
-  if ((mine?.n ?? 0) > PER_IP_HOUR || (all?.n ?? 0) >= ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
+  if (mine > PER_IP_HOUR || all >= ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
   return null;
 }
 
 /** Increment the global hourly counter after a request's key has been validated against intervals.icu. */
 export async function bumpGlobal(ctx: Ctx): Promise<Response | null> {
   const db = ctx.env.DB!;
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const all = await db.prepare(`INSERT INTO hits (ip, hour, n) VALUES ('*', ?, 1)
-    ON CONFLICT (ip, hour) DO UPDATE SET n = n + 1 RETURNING n`).bind(hour).first<{ n: number }>();
+  const hour = thisHour();
+  const all = await hit(db, "*", hour);
   if (hour % 6 === 0) await db.prepare("DELETE FROM hits WHERE hour < ?").bind(hour - 24).run();
-  if ((all?.n ?? 0) > ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
+  if (all > ALL_HOUR) return json({ error: "For mange forsøk. Prøv igjen om en time." }, 429);
   return null;
 }
 

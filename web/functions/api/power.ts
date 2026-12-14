@@ -72,14 +72,15 @@ export async function onRequestPost(ctx: Ctx) {
   if (!env.DB) return NO_DB();
   const b = await body<{ rows?: unknown; show?: unknown }>(ctx, 64_000);
   if (!b) return BAD_KEY();
+  // The per-visitor limit comes first: loading the rider's results is the expensive part of a request.
+  const ipStop = await limitedIp(ctx);
+  if (ipStop) return ipStop;
   const a = await athleteFor(ctx, b.rider);
   if (!a) return json({ error: "Fant ikke rytteren." }, 404);
   const raceSecs = new Map(a.results.map((r) => [raceKeyOf(r), secs(r.time) || null]));
   const keys = new Set(raceSecs.keys());
   const input = (Array.isArray(b.rows) ? b.rows as In[] : []).filter((r) => r && typeof r.race_key === "string" && keys.has(r.race_key)).slice(0, 400);
   if (!input.length) return json({ error: "Ingen gyldige ritt å lagre." }, 400);
-  const ipStop = await limitedIp(ctx);
-  if (ipStop) return ipStop;
   const me = await account(b.key);
   if (me instanceof Response) return me;
   const globalStop = await bumpGlobal(ctx);
