@@ -50,7 +50,7 @@ _NOT_AGE = (r"(?!\d)(?![.,:]\d)(?!\s*(?:km|k\b|t\b|timer?\b|timar\b|mil\b|min|kl
             r"sep(?:t(?:ember)?)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\b|"
             r"år\s*\+|(?:år\s+)?(?:og|eller)\s+(?:eldre|over|oppover|opp\b)))")
 _OPEN = r"(?!\s*\+)"  # "14+" is open upwards; only for one age: "M15-16 + Junior" is two classes
-_UNDER = re.compile(r"(?:(?<![\w.])u\s?[-/]?\s?|\bunder\s+|<\s*)(\d{1,2})" + _NOT_AGE, re.I)  # U16, U-15, under 13, <17
+_UNDER = re.compile(r"(?:(?<!\w)u\s?[-/]?\s?|\bunder\s+|<\s*)(\d{1,2})" + _NOT_AGE, re.I)  # U16, U-15, under 13, <17
 _SEP = r"\s*(?:[-–/´'’]|til)\s*"
 _CLASS = (r"(?:(?<!\w)(?<!\bf\.o\.)(?:[mkgj]|mk|gj|jg|m/k|k/m|g/j|j/g)\s?-?\s?"  # "Kl.M10", not the m of "f.o.m"
           r"|\b(?:menn|mann|kvinner?|damer?|herrer?|gutter|gutt|gut|gutar|jenter?|boys|girls|åpen|aktiv)\s*)")
