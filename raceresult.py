@@ -6,7 +6,6 @@ and cached for good in cache/raceresult_events.json. The rows have the same shap
 eqtiming.races(), so build.py adds them the same way.
 SSK Cup (points races) is on raceresult too, but lives in sskcup.py.
 """
-import json
 import os
 import re
 import time
@@ -14,24 +13,20 @@ import unicodedata
 
 import requests
 
+import jsonio
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.path.join(HERE, "cache", "raceresult_events.json")
 PAUSE = 2
 
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 def _cached(key, fetch):
     if key not in _cache:
         time.sleep(PAUSE)
         _cache[key] = fetch()
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 
@@ -94,16 +89,23 @@ def fold(name):
     return sorted(re.sub(r"[^\w\s-]", " ", re.sub(r"[\u0300-\u036f]", "", s)).split())
 
 
+def only_match(rows, name, name_of=lambda r: r[1]):
+    """The one row whose name is name (fold), or None when no row or more than one is: riders
+    who share a name can't be told apart in a list without rider ids, so none of them is taken."""
+    want = fold(name)
+    hits = [r for r in rows if name_of(r) is not None and fold(name_of(r)) == want]
+    return hits[0] if len(hits) == 1 else None
+
+
 def races(entry, name):
-    """The rider's results (by name) in one registry race, shaped like eqtiming.races()."""
-    want, out = fold(name), []
+    """The rider's result (by name) in one registry race, shaped like eqtiming.races()."""
     skip = re.compile(entry["skip_classes"], re.I) if entry.get("skip_classes") else None
-    for cls, rows in result_list(entry).items():
-        if skip and skip.search(cls):
-            continue
-        me = next((r for r in rows if fold(r[1]) == want), None)
-        if not me or me[0] == "DNS":
-            continue
+    lists = {cls: rows for cls, rows in result_list(entry).items() if not (skip and skip.search(cls))}
+    hit = only_match([(cls, r) for cls, rows in lists.items() for r in rows], name, lambda x: x[1][1])
+    out = []
+    if hit and hit[1][0] != "DNS":
+        cls, me = hit
+        rows = lists[cls]
         started = [r for r in rows if r[0] != "DNS"]
         placed = me[0].isdigit()
         out.append({

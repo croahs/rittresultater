@@ -1,23 +1,19 @@
-"""Prototype: rebuild Pedår's race results sheet from raw inputs.
+"""The sheet's shared pieces, used by build.py for every rider.
 
 Raw inputs per race (what a results site gives you):
   race, date, type, time, class placement/participants, overall placement/participants,
-  class winner time, distance, elevation, notes
-Power (avg, NP) comes from the matching intervals.icu activity.
-Everything else in the sheet is derived.
-
-Usage:
-  INTERVALS_API_KEY=... python3 sync.py race_results_original.csv out.csv
-  python3 sync.py race_results_original.csv out.csv --offline   # recompute only
+  class winner time, distance, elevation
+Power (avg, NP) comes from the matching intervals.icu activity (match, race_window).
+Everything else in the sheet is derived (derive).
 """
-import csv
 import json
 import os
-import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 import requests
+
+import jsonio
 
 INTERVALS = "https://intervals.icu/api/v1"
 RIDE_TYPES = {"Ride", "VirtualRide", "GravelRide", "MountainBikeRide"}
@@ -55,10 +51,10 @@ def derive(r):
     Columns whose inputs are missing (no distance, no climbing) are left blank."""
     t = secs(r["Time"]) if ":" in r["Time"] else None  # lapped riders have no time
     dist = float(r["Distance (km)"]) if r.get("Distance (km)") else None
-    cp, cn = int(r["Placement in class"]), int(r["Class participants (not officials or DNS, DNF included)"])
-    op, on = int(r["Overall placement"]), int(r["Overall participants (not officials or DNS, DNF included)"])
-    r["Percentile in class"] = rnd(cp / cn * 100)
-    r["Overall percentile"] = rnd(op / on * 100)
+    # A DNF has no place (empty), so no percentile.
+    pct = lambda place, n: rnd(int(r[place]) / int(r[n]) * 100) if r.get(place) else ""
+    r["Percentile in class"] = pct("Placement in class", "Class participants (not officials or DNS, DNF included)")
+    r["Overall percentile"] = pct("Overall placement", "Overall participants (not officials or DNS, DNF included)")
     # The hand sheet's speed comes from the bike computer, not official distance/time;
     # this is only a fallback, overwritten from the intervals.icu activity when matched.
     if not r.get("Average speed (km/h)") and dist and t:
@@ -91,9 +87,7 @@ class Intervals:
                        params={"types": "time,watts,distance"})
         r.raise_for_status()
         data = {x["type"]: x["data"] for x in r.json()}
-        os.makedirs(cache_dir, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        jsonio.dump(path, data)
         return data
 
 
@@ -165,35 +159,3 @@ def match(race, activities):
         note.append("file longer than race, power includes warm-up")
     return best, "; ".join(note)
 
-
-def run(src, dst, api_key=None):
-    with open(src, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if r.get("Time")]
-    acts = []
-    if api_key:
-        dates = [parse_date(r["Date"]) for r in rows]
-        acts = Intervals(api_key).activities(min(dates), max(dates) + timedelta(days=1))
-    for r in rows:
-        derive(r)
-        if acts:
-            a, note = match(r, acts)
-            r["Match note"] = note
-            if a:
-                r["intervals.icu activity"] = f"https://intervals.icu/activities/{a['id']}"
-                if a.get("average_speed"):
-                    r["Average speed (km/h)"] = f"{a['average_speed'] * 3.6:.1f}"
-                if a.get("icu_average_watts"):
-                    r["Average Power"] = str(round(a["icu_average_watts"]))
-                if a.get("icu_weighted_avg_watts"):
-                    r["Normalized Power"] = str(round(a["icu_weighted_avg_watts"]))
-    with open(dst, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=COLS, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    return rows
-
-
-if __name__ == "__main__":
-    offline = "--offline" in sys.argv
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    run(args[0], args[1], None if offline else os.environ.get("INTERVALS_API_KEY"))

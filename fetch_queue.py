@@ -43,6 +43,7 @@ import requests
 
 import build
 import eqtiming
+import jsonio
 import raceresult
 import registry
 import riderids
@@ -78,21 +79,11 @@ def fold(name):
 
 
 def eq_id_for(name):
-    """The rider's EQ Timing id when exactly one profile has exactly this name, else None."""
-    try:
-        hits = eqtiming._get("Participant/Search", query=name)
-    except Exception:
-        return None
+    """The rider's EQ Timing id when exactly one profile has exactly this name, else None.
+    A search that fails raises: the rider built without their EQ id would miss those races for good."""
+    hits = eqtiming._get("Participant/Search", query=name)
     same = [p["UID"] for p in hits if fold(f"{p['Fornavn']} {p['Etternavn']}") == fold(name)]
     return same[0] if len(same) == 1 else None
-
-
-def ssk_name_for(name):
-    """The rider's name in the SSK Cup lists on raceresult, when it is there."""
-    try:
-        return sskcup.name_for(name)
-    except Exception:
-        return None
 
 
 def finish(req_id, status, note):
@@ -186,8 +177,7 @@ def main():
     d1("UPDATE fetch_requests SET status = 'queued' WHERE status = 'running'")
     with open(update.RIDERS_FILE, encoding="utf-8") as f:
         conf = json.load(f)
-    aliases = riderids.load()
-    by_tt = {a["turritt"]: k for k, a in aliases.items() if a.get("turritt")}
+    by_tt = riderids.by_turritt()
     known = {r["id"] for r in conf["riders"]} | {r["rid"] for r in conf["riders"] if r.get("rid")}
     known |= {by_tt[r["turritt_id"]] for r in conf["riders"] if r.get("turritt_id") in by_tt}
     known_eq = {str(r["eq_id"]) for r in conf["riders"] if r.get("eq_id")}
@@ -196,8 +186,7 @@ def main():
               "WHERE status = 'queued' ORDER BY id LIMIT ?", MAX_PER_RUN)
     built, done = [], []
     for req in todo:
-        aliases = riderids.load()
-        by_tt = {a["turritt"]: k for k, a in aliases.items() if a.get("turritt")}
+        aliases, by_tt = riderids.load(), riderids.by_turritt()
         eqtiming.list_budget = MAX_LISTS  # new result lists one request may fetch, all steps together
         kind = req.get("kind") or "rider"
         name = str(req.get("name") or "").strip()[:100]
@@ -225,6 +214,7 @@ def main():
                 raise Skip("skipped", "ugyldig forespørsel")
             if site_id in known or rider.get("rid") in known:
                 raise Skip("done", "følges allerede")
+            ssk = sskcup.name_for(rider["name"])  # the rider's name in the SSK Cup lists, when there
         except Skip as s:
             finish(req["id"], *s.args)
             continue
@@ -233,13 +223,10 @@ def main():
             finish(req["id"], "failed", "Tidtakeren svarte ikke. Prøv igjen senere.")
             continue
         d1("UPDATE fetch_requests SET status = 'running' WHERE id = ?", req["id"])
-        ssk = ssk_name_for(rider["name"])
         if ssk:
             rider["ssk_cup"] = {"name": ssk}
         conf["riders"].append(rider)
-        with open(update.RIDERS_FILE, "w", encoding="utf-8") as f:
-            json.dump(conf, f, ensure_ascii=False, indent=2)
-            f.write("\n")
+        jsonio.dump(update.RIDERS_FILE, conf, end="\n", ensure_ascii=False, indent=2)
         try:
             with contextlib.redirect_stdout(sys.stderr):  # stdout is only the built ids
                 data = update.main((site_id,))
@@ -253,14 +240,11 @@ def main():
             built.append(site_id)
         except Exception as e:  # keep the rider out rather than half-built
             conf["riders"] = [r for r in conf["riders"] if r.get("id") != site_id]
-            with open(update.RIDERS_FILE, "w", encoding="utf-8") as f:
-                json.dump(conf, f, ensure_ascii=False, indent=2)
-                f.write("\n")
+            jsonio.dump(update.RIDERS_FILE, conf, end="\n", ensure_ascii=False, indent=2)
             log(f"queue: request {req['id']} failed: {e}")
             finish(req["id"], "failed", str(e) if isinstance(e, RuntimeError) else "Noe gikk galt da rittene ble hentet. Prøv igjen senere.")
     eqtiming.list_budget = None
-    with open(BUILT_FILE, "w", encoding="utf-8") as f:
-        json.dump(done, f)
+    jsonio.dump(BUILT_FILE, done)
     return built
 
 

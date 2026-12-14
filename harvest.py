@@ -25,14 +25,15 @@ again every night, for new and late-published races.
   python3 harvest.py status        what is in the calendar and what is fetched
 """
 import datetime
-import gzip
-import json
 import os
 import random
 import sys
 import time
 
 import requests
+
+import eqtiming
+import jsonio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "cache", "harvest")
@@ -72,25 +73,11 @@ def _get(url, **params):
     return r.json()
 
 
-def _load(path, default):
-    try:
-        opener = gzip.open if path.endswith(".gz") else open
-        with opener(path, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
 def _dump(path, obj):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
     if path.endswith(".gz"):
-        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=9) as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        jsonio.dump(path, obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     else:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, indent=0, sort_keys=True)
-    os.replace(tmp, path)
+        jsonio.dump(path, obj, ensure_ascii=False, indent=0, sort_keys=True)
 
 
 # --- calendars -------------------------------------------------------------------------------
@@ -122,7 +109,7 @@ def rr_year(year):
 
 def read_calendars(log=print):
     """Add every new race in the timers' calendars to cache/harvest/calendar.json."""
-    cal = _load(CALENDAR, {"years": {}, "events": {}})
+    cal = jsonio.load(CALENDAR, {"years": {}, "events": {}})
     this = datetime.date.today().year
     for src, fetch in (("eq", eq_year), ("rr", rr_year)):
         for year in range(FIRST_YEAR, this + 1):
@@ -152,12 +139,13 @@ def path(key, date):
 
 def lists(key, date):
     """One race's lists as fetched (eq_event() or rr_event()), or None when not fetched yet."""
-    return _load(path(key, date), None)
+    return jsonio.load(path(key, date), None)
 
 
 def eq_event(event_id):
     """{stage id: {"name", "km", "laps", "rows": [[rider id, name, club, age class, status, ms, group, laps]]}}.
-    Anonymised riders (they asked EQ) keep their row with no name or club. A lap race is asked for
+    Anonymised riders (they asked EQ) keep their row with no name or club; riders in youth classes
+    (under 17, eqtiming.is_youth) are left out, as in eqtiming's own cache. A lap race is asked for
     each rider's last lap (round=0): without it EQ Timing gives the first passage of the finish line,
     one lap's time (see eqtiming._total). Ranking is by laps, then time."""
     e = _get(f"{EQ_LIVE}/Event/{event_id}")
@@ -169,6 +157,8 @@ def eq_event(event_id):
         rows = []
         for i in items:
             d = i["Deltaker"]
+            if eqtiming.is_youth((d.get("Klasse") or {}).get("Navn")):  # under 17: never stored (eqtiming owns the rule)
+                continue
             anon = d.get("Anonym")
             club = (d.get("Klubbnavn") or d.get("KlubbTeamFormatert") or (d.get("Klubb") or {}).get("Navn")
                     or ((d.get("Utover") or {}).get("Klubb") or {}).get("Navn") or "").strip()
@@ -211,7 +201,7 @@ def fetch_lists(minutes, log=print):
     A race whose lists can't be read, or come back empty, is marked and tried again after 30 days.
     A race is fetched only once it is SETTLE_DAYS old, so lists still being corrected (or a stage
     race still running) aren't frozen as they were on the day."""
-    cal = _load(CALENDAR, {"years": {}, "events": {}})
+    cal = jsonio.load(CALENDAR, {"years": {}, "events": {}})
     stop = time.time() + minutes * 60
     today = datetime.date.today()
     done = 0
@@ -250,7 +240,7 @@ def fetch_lists(minutes, log=print):
 
 
 def status():
-    cal = _load(CALENDAR, {"years": {}, "events": {}})
+    cal = jsonio.load(CALENDAR, {"years": {}, "events": {}})
     by = {}
     for k, v in cal["events"].items():
         b = by.setdefault((k.split(":")[0], v["date"][:4]), [0, 0])

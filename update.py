@@ -19,6 +19,7 @@ import sys
 
 import build
 import eqtiming
+import jsonio
 import riderids
 import sskcup
 import sync
@@ -55,10 +56,12 @@ def kermesse_rows(rider, log):
     share of the field beaten or a head-to-head would be made up."""
     if not rider.get("eq_id"):
         return []
+    # Only fetch_queue's cap on new lists per request is skipped; any other failure fails the
+    # build, since the history is fetched live and a run without it would drop the rows.
     try:
         ks = eqtiming.points_races(int(rider["eq_id"]), int(rider.get("since") or 0), rider.get("eq_points_events") or ())
-    except Exception as e:
-        log(f"{rider['id']}: EQ Timing points races skipped: {e}")
+    except eqtiming.BudgetSpent as e:
+        log(f"{rider['id']}: EQ Timing points races skipped, list budget spent ({e})")
         return []
     rows = []
     for k in ks:
@@ -161,7 +164,7 @@ def points_json(rider, r):
     rid = r.get("_race_id") or r.get("Race id")
     return {
         "rider_id": rider["id"],
-        "race_id": rid or f"raceresult:{sskcup.EVENT}:cup{m.group(1) if m else r['Race']}",
+        "race_id": rid or sskcup.race_id(int(r["Date"][:4]), m.group(1) if m else r["Race"]),
         "name": r["Race"],
         "series": "kermesse" if (rid or "").startswith("eqtiming:") else "ssk cup",
         "date": r["Date"],
@@ -184,7 +187,15 @@ def points_json(rider, r):
 
 
 def run_rider(rider, log):
+    # Everything is fetched before anything is written, so a source that fails leaves no files.
     rows, changes = build.build_rider(rider, log)
+    points = []
+    if rider.get("ssk_cup"):
+        icu = build.intervals_client(rider)
+        points = (sskcup.main(rider, icu, log) if icu else None)
+        if points is None:  # no key this run: keep what we had, else placings from the lists
+            points = [r for r in read_csv(points_csv(rider)) if not r.get("EQ Timing")] or sskcup.list_rows(rider, log)
+    points = points + kermesse_rows(rider, log)
     # Keep last run's watts for rides we couldn't read this time (no key in this run).
     prev_rows = read_csv(rider_csv(rider))
     prev_by_race = {(r["Date"], r["Race"]): r for r in prev_rows}
@@ -205,13 +216,6 @@ def run_rider(rider, log):
     if rider.get("report") and rider.get("sheet"):
         build.write_report(changes, os.path.join(HERE, rider["report"]))
 
-    points = []
-    if rider.get("ssk_cup"):
-        icu = build.intervals_client(rider)
-        points = (sskcup.main(rider, icu, log) if icu else None)
-        if points is None:  # no key this run: keep what we had, else placings from the lists
-            points = [r for r in read_csv(points_csv(rider)) if not r.get("EQ Timing")] or sskcup.list_rows(rider, log)
-    points = points + kermesse_rows(rider, log)
     if points:
         # Keep last run's watts for kermesse rides we couldn't read this time (no key in this run).
         prev = {(r["Race"], r["Date"]): r for r in read_csv(points_csv(rider))}
@@ -233,11 +237,7 @@ def run_rider(rider, log):
 def main(only=()):
     log = lambda m: print(m, file=sys.stderr)
     riders = load_riders()
-    try:
-        with open(OUT, encoding="utf-8") as f:
-            old = json.load(f)
-    except (OSError, ValueError):
-        old = {"races": [], "points_races": []}
+    old = jsonio.load(OUT, {"races": [], "points_races": []})
     races, points = [], []
     for rider in riders:
         if only and rider["id"] not in only:
@@ -251,9 +251,8 @@ def main(only=()):
             f"{sum(1 for r in rows if r.get('Average Power'))} with power")
     sskcup.fetch_earlier(log)  # earlier years of SSK Cup (GeoProvider Cup), for every rider (rivals.py)
     # Our own rider ids (data/aliases.json): new riders from the lists fetched above get one.
-    aliases = riderids.build(log)
-    by_tt = {a["turritt"]: k for k, a in aliases.items() if a.get("turritt")}
-    by_eq = {str(u): k for k, a in aliases.items() for u in riderids._eqs(a)}
+    riderids.build(log)
+    by_tt, by_eq = riderids.by_turritt(), riderids.by_eq()
     rid_of = lambda r: r.get("rid") or by_tt.get(str(r.get("turritt_id"))) or by_eq.get(str(r.get("eq_id")))
     data = {
         "schema": SCHEMA,
@@ -262,10 +261,7 @@ def main(only=()):
         "races": sorted(races, key=lambda x: (x["date"], x["rider_id"])),
         "points_races": sorted(points, key=lambda x: (x["date"], x["rider_id"])),
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    jsonio.dump(OUT, data, end="\n", ensure_ascii=False, indent=1)
     return data
 
 

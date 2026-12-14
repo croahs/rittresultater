@@ -32,6 +32,7 @@ import unicodedata
 from collections import Counter
 
 import eqtiming
+import jsonio
 import raceresult
 import registry
 import turritt
@@ -42,21 +43,13 @@ LINKING = os.path.join(HERE, "data", "linking.json")
 RIDERS = os.path.join(HERE, "riders.json")
 
 
-def _load(path, default):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
 def load():
     """{our id: {"name", "club", "turritt", "eq"}}."""
-    return _load(ALIASES, {}).get("riders", {})
+    return jsonio.load(ALIASES, {}).get("riders", {})
 
 
 def by_turritt():
-    """{TurrittID: our id}, for moving the site's ids and URLs off TurrittIDs."""
+    """{TurrittID: our id}."""
     return {a["turritt"]: rid for rid, a in load().items() if a.get("turritt")}
 
 
@@ -145,9 +138,9 @@ def _ages_fit(a, b):
 
 
 def build(log=print):
-    data = _load(ALIASES, {"riders": {}, "next": 1})
+    data = jsonio.load(ALIASES, {"riders": {}, "next": 1})
     riders, nxt = data["riders"], data["next"]
-    linking = _load(LINKING, {"links": []})
+    linking = jsonio.load(LINKING, {"links": []})
     decided = {str(l["eq"]): l.get("id") for l in linking["links"] if l.get("id")}
     open_links = {str(l["eq"]): l for l in linking["links"] if not l.get("id")}
 
@@ -201,7 +194,7 @@ def build(log=print):
         eq_id[uid] = rid
 
     # Followed riders: riders.json says which TurrittID and EQ id are the same person.
-    for r in _load(RIDERS, {"riders": []})["riders"]:
+    for r in jsonio.load(RIDERS, {"riders": []})["riders"]:
         if r.get("turritt_id") and r.get("eq_id") and r["turritt_id"] in tt_id and str(r["eq_id"]) not in eq_id:
             link(str(r["eq_id"]), tt_id[r["turritt_id"]], guessed=False)
 
@@ -319,18 +312,15 @@ def build(log=print):
                      "turritt: TurrittID (only while the site still uses Turritt data), eq: EQ Timing participant id, "
                      "named: results in lists without rider ids (raceresult, Birken).",
             "next": nxt, "riders": riders}
-    with open(ALIASES, "w", encoding="utf-8") as f:
-        f.write('{\n  "_help": ' + json.dumps(data["_help"], ensure_ascii=False) + f',\n  "next": {nxt},\n  "riders": {{\n')
-        f.write(",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}"
-                           for k, v in sorted(riders.items(), key=lambda kv: int(kv[0][1:]))))
-        f.write("\n  }\n}\n")
+    jsonio.write(ALIASES, '{\n  "_help": ' + json.dumps(data["_help"], ensure_ascii=False) + f',\n  "next": {nxt},\n  "riders": {{\n'
+                 + ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}"
+                              for k, v in sorted(riders.items(), key=lambda kv: int(kv[0][1:])))
+                 + "\n  }\n}\n")
     links = [l for l in linking["links"] if l.get("id")] + sorted(open_links.values(), key=lambda l: l["name"])
-    with open(LINKING, "w", encoding="utf-8") as f:
-        json.dump({"_help": "EQ Timing riders that may be a rider we already know. Set \"id\" to one of the "
-                            "candidates' ids to link them, or to \"new\" for a rider of their own; riderids.py "
-                            "applies it on its next run. Nothing here is linked by guessing.",
-                   "links": links}, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    jsonio.dump(LINKING, {"_help": "EQ Timing riders that may be a rider we already know. Set \"id\" to one of the "
+                                   "candidates' ids to link them, or to \"new\" for a rider of their own; riderids.py "
+                                   "applies it on its next run. Nothing here is linked by guessing.",
+                          "links": links}, end="\n", ensure_ascii=False, indent=1)
     log(f"riderids: {len(riders)} riders, {sum(1 for a in riders.values() if a.get('eq'))} with an EQ id, "
         f"{len(open_links)} to link by hand")
     return riders

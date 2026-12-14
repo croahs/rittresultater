@@ -11,6 +11,7 @@ import os
 
 import birken
 import eqtiming
+import jsonio
 import raceresult
 import ultimate
 
@@ -56,10 +57,9 @@ def races(rider, log=print):
 
 
 def _save(data):
-    with open(FILE, "w", encoding="utf-8") as f:
-        f.write("{\n  \"_help\": " + json.dumps(data["_help"], ensure_ascii=False) + ",\n  \"races\": [\n")
-        f.write(",\n".join("    " + json.dumps(r, ensure_ascii=False) for r in data["races"]))
-        f.write("\n  ]\n}\n")
+    jsonio.write(FILE, "{\n  \"_help\": " + json.dumps(data["_help"], ensure_ascii=False) + ",\n  \"races\": [\n"
+                 + ",\n".join("    " + json.dumps(r, ensure_ascii=False) for r in data["races"])
+                 + "\n  ]\n}\n")
 
 
 def add_eq(event_id, stages, name, date, type_, note):

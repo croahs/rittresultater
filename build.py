@@ -24,6 +24,7 @@ import requests
 
 import sync
 import eqtiming
+import jsonio
 import registry
 import turritt
 
@@ -43,16 +44,11 @@ POWER_COLS = ("Average Power", "Normalized Power", "Average speed (km/h)", "inte
 STREAMS_DIR = os.path.join(HERE, "cache", "intervals")
 METRICS_FILE = os.path.join(HERE, "cache", "metrics.json")
 
-try:
-    with open(METRICS_FILE, encoding="utf-8") as f:
-        METRICS = json.load(f)
-except (OSError, ValueError):
-    METRICS = {}
+METRICS = jsonio.load(METRICS_FILE, {})
 
 
 def save_metrics():
-    with open(METRICS_FILE, "w", encoding="utf-8") as f:
-        f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(METRICS.items())) + "\n}\n")
+    jsonio.write(METRICS_FILE, "{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(METRICS.items())) + "\n}\n")
 
 
 def race_type(name):
@@ -163,10 +159,9 @@ def build_rider(rider, log=print):
 
     eq_all = []
     if rider.get("eq_id"):
-        try:
-            eq_all = [e for e in eqtiming.races(int(rider["eq_id"]), int(rider.get("since") or 0), rider.get("eq_max_lists")) if e["class_place"]]
-        except Exception as e:  # placings still come from Turritt
-            log(f"{rider['id']}: EQ Timing skipped: {e}")
+        # No fallback: the history is fetched live every run, so a run without it would drop the
+        # rider's EQ races from the committed data. A failure fails the build (and the workflow).
+        eq_all = [e for e in eqtiming.races(int(rider["eq_id"]), int(rider.get("since") or 0), rider.get("eq_max_lists")) if e["class_place"]]
     eq_by_date = {sync.parse_date_iso(e["date"]).strftime("%d.%m.%y"): e for e in eq_all}
 
     changes, used = [], set()

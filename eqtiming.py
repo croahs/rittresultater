@@ -13,13 +13,13 @@ rank = 1 + riders with a strictly faster time. "class" = the stage you rode
 (e.g. "Atlantic Gravel 140km"), narrowed to your start group when that
 group is its own race (10 km vs 5 km, Racer vs Tempo), not a seeded wave; the age class (M30-34 etc.) is kept separately.
 """
-import json
 import os
 import re
 import time
 
 import requests
 
+import jsonio
 from ageclass import decade
 
 BASE = "https://live.eqtiming.com/api"
@@ -55,11 +55,7 @@ CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "
 s = requests.Session()
 s.headers["User-Agent"] = "rittresultater/0.1 (personal results sheet)"
 _last = 0.0
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
 class BudgetSpent(Exception):
@@ -165,9 +161,7 @@ def _total(event, stage):
 
 
 def _save():
-    os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-        json.dump(_cache, f, ensure_ascii=False)
+    jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
 
 
 def result_list(event, stage):
@@ -323,14 +317,13 @@ def registry_races(entry, name, rider=None):
     """The rider's results in one registry race on EQ, by EQ id or else by name, shaped like
     races(). Stages matching entry["skip_classes"] (e.g. "uten tid") are left out."""
     import raceresult
-    want, out = raceresult.fold(name), []
+    out = []
     skip = re.compile(entry["skip_classes"], re.I) if entry.get("skip_classes") else None
     for stage, stage_name in event_stages(entry["event"]):
         if (skip and skip.search(stage_name)) or (entry.get("stage") and stage != entry["stage"]):
             continue
         rows = [r for r in named_list(entry["event"], stage) if r[1] is not None]  # as before: without anonymised rows
-        me = next((r for r in rows if rider and r[0] == rider), None) or \
-            next((r for r in rows if raceresult.fold(r[1]) == want), None)
+        me = next((r for r in rows if rider and r[0] == rider), None) or raceresult.only_match(rows, name)
         if not me or me[4] == "DNS":
             continue
         pool = [[r[0], r[3], r[4], r[5], r[6]] for r in rows]  # the shape _rank() and races() use

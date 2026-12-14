@@ -14,21 +14,17 @@ Run through update.py for every rider in riders.json with an "ssk_cup" entry
 Riders without an intervals.icu key get placing and points from the lists alone.
 The lap window per ride is cached in cache/metrics.json like the other races.
 """
-import csv
 import datetime
-import json
 import os
 import re
 import time
-import unicodedata
 
 import requests
 
+import jsonio
+import raceresult
 import sync
 
-EVENT, KEY = "391696", "3edeb65ff357cd58e6d7f8c77340819c"
-URL = f"https://my-us-1.raceresult.com/{EVENT}/results/list"
-PAGE = f"https://my.raceresult.com/{EVENT}/"
 STREAMS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "intervals")
 CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "raceresult.json")
 PAUSE = 2
@@ -36,9 +32,14 @@ PAUSE = 2
 # (Pedår did in rounds 1 and 6; it isn't recorded anywhere). That goes in riders.json.
 NEUTRAL_LAPS = 15  # Sort klasse rides 15 neutral laps before the race starts
 ROUNDS = range(1, 7)
-# raceresult's lists carry no dates; these are from Stavanger SK's calendar (stavangersk.no/calendar),
-# which matches Pedår's rides in rounds 1, 4, 5 and 6.
-ROUND_DATES = {1: "2026-04-22", 2: "2026-05-20", 3: "2026-06-17", 4: "2026-08-19", 5: "2026-09-02", 6: "2026-09-16"}
+# The cup by year on raceresult: event id, list key and the rounds' dates. raceresult's lists carry
+# no dates; 2026's are from Stavanger SK's calendar (stavangersk.no/calendar), which matches Pedår's
+# rides in rounds 1, 4, 5 and 6. A ride in a year not here is never matched: "SSK Cup 2" would
+# otherwise get another year's placing and race id.
+CUPS = {2026: {"event": "391696", "key": "3edeb65ff357cd58e6d7f8c77340819c",
+               "dates": {1: "2026-04-22", 2: "2026-05-20", 3: "2026-06-17", 4: "2026-08-19", 5: "2026-09-02",
+                         6: "2026-09-16"}}}
+REF = 2026  # the year earlier years' dates are estimated from (round_date)
 # The same cup in earlier years, then called GeoProvider Cup (found in raceresult's calendar,
 # Norway, cycling). Their lists are shaped like this year's but named differently.
 EARLIER = {2025: "311036", 2024: "263244", 2023: "179392"}
@@ -46,34 +47,38 @@ EARLIER = {2025: "311036", 2024: "263244", 2023: "179392"}
 # year's date moved back whole years of 52 weeks. The other rounds' dates are estimated that way.
 CONFIRMED = {"2025-04-23", "2025-08-20", "2025-09-03", "2024-04-24", "2024-09-18", "2023-04-26"}
 
-try:
-    with open(CACHE_FILE, encoding="utf-8") as f:
-        _cache = json.load(f)
-except (OSError, ValueError):
-    _cache = {}
+_cache = jsonio.load(CACHE_FILE, {})
 
 
-def round_list(n):
-    """{class: [(place, name, points)]} for cup round n."""
-    key = f"{EVENT}:cup{n}"
+def page(year):
+    return f"https://my.raceresult.com/{CUPS[year]['event']}/"
+
+
+def race_id(year, n):
+    return f"raceresult:{CUPS[year]['event']}:cup{n}"
+
+
+def round_list(year, n):
+    """{class: [(place, name, points)]} for cup round n in a year in CUPS."""
+    cup = CUPS[year]
+    key = f"{cup['event']}:cup{n}"
     if key not in _cache:
         time.sleep(PAUSE)
-        r = requests.get(URL, params={"key": KEY, "listname": f"2 - Results|{n} Cup {n}",
-                                      "contest": "0", "r": "all", "l": "0"}, timeout=60)
+        r = requests.get(f"https://my-us-1.raceresult.com/{cup['event']}/results/list",
+                         params={"key": cup["key"], "listname": f"2 - Results|{n} Cup {n}",
+                                 "contest": "0", "r": "all", "l": "0"}, timeout=60)
         r.raise_for_status()
         _cache[key] = {g.split("_", 1)[1]: [[row[2].rstrip("."), row[3].split(" (")[0], row[6]] for row in rows]
                        for g, rows in r.json()["data"].items() if "_" in g and g.split("_", 1)[1]}
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 
 def round_date(year, n):
     """(date, confirmed) of round n in a year of the cup."""
-    if year == 2026:
-        return ROUND_DATES[n], True
-    d = (datetime.date.fromisoformat(ROUND_DATES[n]) - datetime.timedelta(weeks=52 * (2026 - year))).isoformat()
+    if year in CUPS:
+        return CUPS[year]["dates"][n], True
+    d = (datetime.date.fromisoformat(CUPS[REF]["dates"][n]) - datetime.timedelta(weeks=52 * (REF - year))).isoformat()
     return d, d in CONFIRMED
 
 
@@ -100,9 +105,7 @@ def earlier_list(event, n):
         tc = f.index("ClubAndTeam") + 1  # this round's points follow the club (TIME182, LastSplit5, ...)
         _cache[key] = {g.split("_", 1)[1]: [[row[pc].rstrip("."), row[nc].split(" (")[0].strip(), row[tc]] for row in rows]
                        for g, rows in j["data"].items() if "_" in g and g.split("_", 1)[1]}
-        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-        with open(CACHE_FILE, "w", encoding="utf-8") as fh:
-            json.dump(_cache, fh, ensure_ascii=False)
+        jsonio.dump(CACHE_FILE, _cache, ensure_ascii=False)
     return _cache[key]
 
 
@@ -116,9 +119,7 @@ def fetch_earlier(log=print):
                 log(f"GeoProvider Cup {year} round {n}: {x}")
 
 
-def fold(name):
-    s = unicodedata.normalize("NFD", name.lower().replace("ø", "o").replace("æ", "ae"))
-    return sorted(re.sub(r"[^\w\s-]", " ", re.sub(r"[\u0300-\u036f]", "", s)).split())
+fold = raceresult.fold  # rivals.py matches site riders to the cup's lists with it
 
 
 def name_for(name):
@@ -126,13 +127,14 @@ def name_for(name):
     exactly one form in the cup's lists, else None. Only reads the cached round lists
     (a round not cached yet costs one request, 2 s apart)."""
     want = fold(name)
-    found = {r[1] for n in ROUNDS for rows in round_list(n).values() for r in rows if fold(r[1]) == want}
+    found = {r[1] for year in CUPS for n in ROUNDS for rows in round_list(year, n).values() for r in rows
+             if fold(r[1]) == want}
     return found.pop() if len(found) == 1 else None
 
 
-def class_result(n, name):
-    """(class, place, riders in class, points, winner points) in round n, or None."""
-    for cls, rows in round_list(n).items():
+def class_result(year, n, name):
+    """(class, place, riders in class, points, winner points) in round n of a year in CUPS, or None."""
+    for cls, rows in round_list(year, n).items():
         me = next((r for r in rows if r[1] == name), None)
         if me:
             pts = int(me[2] or 0)
@@ -146,18 +148,19 @@ def list_rows(rider, log=print):
     """Points-race rows from the result lists alone, for riders with no intervals.icu key:
     placing and points, no watts. Rounds with no known date are left out."""
     out = []
-    for n in ROUNDS:
-        res = class_result(n, rider["ssk_cup"]["name"])
-        if not res:
-            continue
-        if n not in ROUND_DATES:
-            log(f"{rider['id']}: SSK Cup {n} skipped, its date isn't known")
-            continue
-        cls, place, field, pts, top = res
-        out.append({"Race": f"SSK Cup {n}", "Date": ROUND_DATES[n], "Class": cls, "Placement": place,
-                    "Riders in class": field, "Points": pts, "Winner points": top, "Race laps": "",
-                    "Race time": "", "Distance (km)": "", "Average speed (km/h)": "", "Average Power": "",
-                    "Normalized Power": "", "raceresult": PAGE, "intervals.icu activity": "", "Note": ""})
+    for year, cup in CUPS.items():
+        for n in ROUNDS:
+            res = class_result(year, n, rider["ssk_cup"]["name"])
+            if not res:
+                continue
+            if n not in cup["dates"]:
+                log(f"{rider['id']}: SSK Cup {n} {year} skipped, its date isn't known")
+                continue
+            cls, place, field, pts, top = res
+            out.append({"Race": f"SSK Cup {n}", "Date": cup["dates"][n], "Class": cls, "Placement": place,
+                        "Riders in class": field, "Points": pts, "Winner points": top, "Race laps": "",
+                        "Race time": "", "Distance (km)": "", "Average speed (km/h)": "", "Average Power": "",
+                        "Normalized Power": "", "raceresult": page(year), "intervals.icu activity": "", "Note": ""})
     return out
 
 
@@ -166,10 +169,10 @@ def scored_rounds():
     from the cached lists only (nothing is fetched). The lists show every rider registered for the
     cup in every round, so only a rider with points surely rode it; 0-point rounds are left out."""
     out = {}
-    for year, event in [(2026, EVENT), *EARLIER.items()]:
+    for year, event in [*((y, c["event"]) for y, c in CUPS.items()), *EARLIER.items()]:
         for n in ROUNDS:
             rows_by_class = _cache.get(f"{event}:cup{n}")
-            if not rows_by_class or n not in ROUND_DATES:
+            if not rows_by_class or n not in CUPS[REF]["dates"]:
                 continue
             date, sure = round_date(year, n)
             for cls, rows in rows_by_class.items():
@@ -177,7 +180,7 @@ def scored_rounds():
                 for place, name, pts in rows:
                     if int(pts or 0) > 0:
                         out.setdefault(tuple(fold(name)), []).append({
-                            "name": f"{'SSK' if year == 2026 else 'GeoProvider'} Cup {n}", "date": date, "cls": cls,
+                            "name": f"{'SSK' if year in CUPS else 'GeoProvider'} Cup {n}", "date": date, "cls": cls,
                             "place": place, "n": str(len(rows)), "pts": str(pts), "win": str(top), "laps": "",
                             "time": "", "speed": "", "np": "", "ap": "",
                             "note": "" if sure else "dato anslått (samme uker hvert år)", "icu": ""})
@@ -217,14 +220,15 @@ def main(rider, icu, log=print):
     conf = rider["ssk_cup"]
     try:
         from datetime import date
-        acts = icu.activities(date(2026, 1, 1), date.today())
+        acts = icu.activities(date(min(CUPS), 1, 1), date.today())
     except Exception as e:
         log(f"{rider['id']}: SSK Cup skipped: {e}")
         return None
     out = []
     for a in sorted(acts, key=lambda a: a["start_date_local"]):
         m = re.search(r"ssk cup\s*#?\s*(\d+)", a.get("name") or "", re.I)
-        if not m or a.get("type") not in sync.RIDE_TYPES:
+        year = int(a["start_date_local"][:4])
+        if not m or a.get("type") not in sync.RIDE_TYPES or year not in CUPS:
             continue
         n = int(m.group(1))
         sort_class = n in set(conf.get("rode_sort") or [])
@@ -244,7 +248,7 @@ def main(rider, icu, log=print):
         row = {"Race": f"SSK Cup {n}", "Date": a["start_date_local"][:10],
                "Class": "Sort klasse" if sort_class else "", "Placement": "", "Riders in class": "",
                "Points": "", "Winner points": ""}
-        res = None if sort_class else class_result(n, conf["name"])
+        res = None if sort_class else class_result(year, n, conf["name"])
         if res:
             row.update(dict(zip(("Class", "Placement", "Riders in class", "Points", "Winner points"), res)))
         row.update({
@@ -252,7 +256,7 @@ def main(rider, icu, log=print):
             "Distance (km)": f"{km:.1f}" if km else "",
             "Average speed (km/h)": f"{km / secs * 3600:.1f}" if km and secs else "",
             "Average Power": round(avg) if avg else "", "Normalized Power": round(np_) if np_ else "",
-            "raceresult": PAGE, "intervals.icu activity": f"https://intervals.icu/activities/{a['id']}",
+            "raceresult": page(year), "intervals.icu activity": f"https://intervals.icu/activities/{a['id']}",
             "Note": (f"rode Sort klasse, dropped after {nlaps} laps (not in its results list); " if sort_class else "")
                     + "power, speed and time over the race laps only",
         })
@@ -260,9 +264,3 @@ def main(rider, icu, log=print):
     build.save_metrics()
     return out
 
-
-def write_csv(rows, dst):
-    with open(dst, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
