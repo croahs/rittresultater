@@ -7,7 +7,7 @@ import { KlasseToggle } from "../klasse";
 
 type TabKey = "closest" | RaceType;
 
-export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: boolean; onRider: (id: string) => void; index: IndexRider[] }) {
+export default function Rivals({ a, onRider, index }: { a: Athlete; onRider: (id: string) => void; index: IndexRider[] }) {
   const [extra, setExtra] = useState<Map<string, Opponent>>(new Map());
   const O = useMemo(() => new Map([...a.opponents, ...extra]), [a.opponents, extra]);
   const ins = a.insights;
@@ -22,9 +22,9 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
   const duelRef = useRef<HTMLDivElement>(null);
   const pool = (o: Opponent) => (sameOnly ? o.ms.filter((m) => m.same) : o.ms);
   const hasClass = useMemo(() => [...O.values()].some((o) => o.ms.some((m) => m.mc || m.tc)), [O]);
-  const you = isMe ? "deg" : firstName(a.name);
+  const you = firstName(a.name);
   // Same rule as rivals.py: 3+ races together and a median gap within 5 %.
-  const level = `Jevnbyrdige er ryttere ${isMe ? "du" : firstName(a.name)} har møtt minst tre ganger, og som vanligvis kommer i mål innen 5\u00a0% i tid fra ${isMe ? "deg" : firstName(a.name)}, rundt 5 minutter på et ritt på 1:40.`;
+  const level = `Jevnbyrdige er ryttere ${you} har møtt minst tre ganger, og som vanligvis kommer i mål innen 5\u00a0% i tid fra ${you}, rundt 5 minutter på et ritt på 1:40.`;
 
   const open = (id: string) => {
     if (!O.has(id)) {
@@ -55,7 +55,7 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
     <>
       <div className="section-head">
         <div><h1 className="h-display">Rivaler</h1>
-          <p className="lead">{isMe ? `Du har møtt ${a.opponents.size} ulike ryttere i resultatlistene. ` : ""}Velg en rival i listen, eller søk opp en hvilken som helst rytter for å se hvordan {isMe ? "dere" : `${firstName(a.name)} og rytteren`} har gjort det mot hverandre.</p></div>
+          <p className="lead">Velg en rival i listen, eller søk opp en hvilken som helst rytter for å se hvordan {you} og rytteren har gjort det mot hverandre.</p></div>
         <OppSearch O={O} index={index} self={a.id} onPick={open} />
       </div>
       {!a.full && <MoreRaces a={a} rivals="some" />}
@@ -83,14 +83,14 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
             })}
           </ul>
         </div>
-        {cur && O.get(cur) ? <Duel a={a} o={O.get(cur)!} ms={pool(O.get(cur)!)} type={typeIds} isMe={isMe} sameOnly={sameOnly}
+        {cur && O.get(cur) ? <Duel a={a} o={O.get(cur)!} ms={pool(O.get(cur)!)} type={typeIds} sameOnly={sameOnly}
           inIndex={index.some((r) => r.id === cur)} onRider={onRider} /> : <Empty title="Velg en rival" />}
       </section>
 
       <div className="hl-cards">
         <HlCard title="Nemesis" sub={`Jevnbyrdige som slår ${you} oftest`} info={`${level} Nemesis er de blant dem som oftest slår ${you}.`} c="var(--loss)" rows={ins.nemesis} val={(r) => [`${r.wins}–${r.losses}`, `${r.races} ritt`]} onPick={open} />
-        <HlCard title="Offer" sub={`Jevnbyrdige ${isMe ? "du slår" : `${firstName(a.name)} slår`} oftest`} info={`${level} Offer er de blant dem som ${isMe ? "du" : firstName(a.name)} oftest slår.`} c="var(--win)" rows={ins.victims} val={(r) => [`${r.wins}–${r.losses}`, `${r.races} ritt`]} onPick={open} />
-        <HlCard title="Jakten" sub={`Ender oftest 1–3 plasser foran ${you}`} info={`Ryttere som oftest kommer i mål én til tre plasser foran ${you}. Det er dem ${isMe ? "du" : firstName(a.name)} har best sjanse til å ta igjen.`} c="var(--gravel)" rows={ins.right_ahead} val={(r) => [`${(r as Who & { right_ahead?: number }).right_ahead}×`, `av ${r.races} ritt`]} onPick={open} />
+        <HlCard title="Offer" sub={`Jevnbyrdige ${you} slår oftest`} info={`${level} Offer er de blant dem som ${you} oftest slår.`} c="var(--win)" rows={ins.victims} val={(r) => [`${r.wins}–${r.losses}`, `${r.races} ritt`]} onPick={open} />
+        <HlCard title="Jakten" sub={`Ender oftest 1–3 plasser foran ${you}`} info={`Ryttere som oftest kommer i mål én til tre plasser foran ${you}. Det er dem ${you} har best sjanse til å ta igjen.`} c="var(--gravel)" rows={ins.right_ahead} val={(r) => [`${(r as Who & { right_ahead?: number }).right_ahead}×`, `av ${r.races} ritt`]} onPick={open} />
         <HlCard title="I nakken" sub={`Ender oftest 1–3 plasser bak ${you}`} info={`Ryttere som oftest kommer i mål én til tre plasser bak ${you}. Det er de som har best sjanse til å ta ${you} igjen.`} c="var(--road)" rows={ins.right_behind} val={(r) => [`${(r as Who & { right_behind?: number }).right_behind}×`, `av ${r.races} ritt`]} onPick={open} />
       </div>
 
@@ -98,12 +98,12 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
         <Clubs clubs={ins.clubs || []} />
         <section className="card card-pad section" style={{ alignContent: "start" }}>
           <div><h2 className="h-card">Spesialister og forbikjørt</h2>
-            <p className="note" style={{ margin: "4px 0 0" }}>Ryttere som er sterkere enn {you} på én type ritt og svakere på en annen, og de {isMe ? "du" : firstName(a.name)} har gått forbi fra ett år til det neste.</p></div>
+            <p className="note" style={{ margin: "4px 0 0" }}>Ryttere som er sterkere enn {you} på én type ritt og svakere på en annen, og de {you} har gått forbi fra ett år til det neste.</p></div>
           <ul className="odd">
             {(ins.specialists || []).map((s) => <li key={`s${s.turritt_id}`}><button type="button" onClick={() => open(s.turritt_id)}>
               <b>{s.name}</b> slår {you} på {listNo(s.stronger_than_you_in.map((t) => TYPE_LC[t]))}, men taper på {listNo(s.weaker_than_you_in.map((t) => TYPE_LC[t]))}.</button></li>)}
             {(ins.overtaken || []).map((s) => <li key={`o${s.turritt_id}`}><button type="button" onClick={() => open(s.turritt_id)}>
-              <b>{s.name}</b> slo {you} hver gang i {s.lost_in}. I {s.beat_in} slo {isMe ? "du" : firstName(a.name)} {firstName(s.name)} hver gang.</button></li>)}
+              <b>{s.name}</b> slo {you} hver gang i {s.lost_in}. I {s.beat_in} slo {you} {firstName(s.name)} hver gang.</button></li>)}
             {!(ins.specialists?.length || ins.overtaken?.length) && <li className="note">Ingen ennå. Listen vokser med hver sesong.</li>}
           </ul>
         </section>
@@ -112,7 +112,7 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
   );
 }
 
-function Duel({ a, o, ms: all, type, isMe, sameOnly, inIndex, onRider }: { a: Athlete; o: Opponent; ms: Meeting[]; type: RaceType | null; isMe: boolean; sameOnly: boolean; inIndex: boolean; onRider: (id: string) => void }) {
+function Duel({ a, o, ms: all, type, sameOnly, inIndex, onRider }: { a: Athlete; o: Opponent; ms: Meeting[]; type: RaceType | null; sameOnly: boolean; inIndex: boolean; onRider: (id: string) => void }) {
   // Same race type as the list the rival was picked from, so the list and the duel agree.
   const ms = type ? all.filter((m) => m.type === type || (type === "TT" && m.type === "TTT")) : all;
   const r = record(ms), rAll = record(all);
@@ -123,9 +123,9 @@ function Duel({ a, o, ms: all, type, isMe, sameOnly, inIndex, onRider }: { a: At
   const gaps = ms.filter((m) => m.gp != null).map((m) => m.gp!);
   const med = gaps.length ? median(gaps) : null;
   const last = ms[ms.length - 1];
-  const me = isMe ? "Du" : firstName(a.name);
+  const me = firstName(a.name);
   const them = firstName(o.name);
-  const resTxt = (m: Meeting) => (m.res === "w" ? `${me.toLowerCase() === "du" ? "du" : me} vant` : m.res === "l" ? `${them} vant` : "likt");
+  const resTxt = (m: Meeting) => (m.res === "w" ? `${me} vant` : m.res === "l" ? `${them} vant` : "likt");
   return (
     <div className="duel" aria-live="polite">
       <div className="vs">
@@ -217,7 +217,6 @@ const secsOf = (t: string) => { const p = t.split(":").map(Number); return p.len
 const kmh = (km: number, s: number) => `${((km / s) * 3600).toFixed(1).replace(".", ",")} km/t`;
 
 function MeetingDetail({ m, me, them, mine, onClose }: { m: Meeting; me: string; them: string; mine?: Result; onClose: () => void }) {
-  const you = me === "Du";
   // Average speed: official time over the race's distance (data/races.json). Only for the same class, since
   // classes can ride different distances and the lists give one distance per race.
   const [km, setKm] = useState<number | null>(null);
@@ -233,8 +232,8 @@ function MeetingDetail({ m, me, them, mine, onClose }: { m: Meeting; me: string;
         <span>{dateLong(m.date)} · {TYPE_LABEL[m.type]}</span>
         <span>{m.gs != null && who ? `${who} var ${clock(m.gs)} raskere (${Math.abs(m.gp!).toFixed(1).replace(".", ",")} %)` : m.gs === 0 ? "Helt likt i tid" : who ? `${who} fullførte, den andre har ingen tid (DNF)` : "Ingen av dere har tid"}
           {lead ? `, ${Math.abs(m.pl!)} ${Math.abs(m.pl!) === 1 ? "plass" : "plasser"} foran` : ""}</span>
-        {km && m.same && (t || ot) ? <span>Snittfart på {String(km).replace(".", ",")} km: {[t && `${you ? "du" : me} ${kmh(km, t)}`, ot && `${them} ${kmh(km, ot)}`].filter(Boolean).join(", ")}</span> : null}
-        {(m.mc || m.tc) && <span>Klasse: {you ? "du" : me} {m.mc || "ukjent"}, {them} {m.tc || "ukjent"}{m.same ? " (samme klasse)" : " (ulik klasse)"}</span>}
+        {km && m.same && (t || ot) ? <span>Snittfart på {String(km).replace(".", ",")} km: {[t && `${me} ${kmh(km, t)}`, ot && `${them} ${kmh(km, ot)}`].filter(Boolean).join(", ")}</span> : null}
+        {(m.mc || m.tc) && <span>Klasse: {me} {m.mc || "ukjent"}, {them} {m.tc || "ukjent"}{m.same ? " (samme klasse)" : " (ulik klasse)"}</span>}
       </div>
       <button type="button" onClick={onClose}>Lukk</button>
     </div>

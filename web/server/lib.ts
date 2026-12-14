@@ -71,11 +71,6 @@ export async function bumpGlobal(ctx: Ctx): Promise<Response | null> {
   return null;
 }
 
-/** Refuse (429) when this visitor, or everyone together, has checked too many keys this hour. */
-export async function limited(ctx: Ctx): Promise<Response | null> {
-  return (await limitedIp(ctx)) || (await bumpGlobal(ctx));
-}
-
 async function secret(db: D1, envSecret?: string): Promise<CryptoKey> {
   let raw = envSecret?.trim();
   if (!raw) {

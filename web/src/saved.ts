@@ -1,5 +1,5 @@
 // Race numbers riders have chosen to save on the site (functions/api/power.ts, track.ts, clip.ts; Cloudflare D1).
-// Without the database (local dev, the artifact preview) everything here quietly says "not enabled".
+// Without the database (local dev) everything here quietly says "not enabled".
 // The numbers are worked out in the browser from the rider's own intervals.icu rides; the
 // server only checks that the key belongs to this rider before storing them.
 
