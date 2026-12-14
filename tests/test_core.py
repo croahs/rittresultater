@@ -148,10 +148,12 @@ class TestPiiAndScrapers(unittest.TestCase):
                     "Gjesterytter11-12", "1-4 klasse", "G0-6", "M12-17",
                     # from the review of 24c3e9e, and the names on the harvest branch it led to
                     "M-15/16 +K junior", "M15-16 + Junior", "Jenter 10 klasse", "U-15", "U-17", "u/16",
-                    "Søgne Grand Prix - Åpen klasse <17 år", "Mini", "Trim (mini)", "Mini/Rekrutt", "Barna",
+                    "Søgne Grand Prix - Åpen klasse <17 år", "Mini", "Trim (mini)", "Mini/Trim", "Barna",
                     "Barnerittet", "Barnetrim", "Barnehelten", "Barnesykkelrittet", "Småbarn", "Rekrut",
                     "1.-3. Klasse", "4. - 6. kl", "G", "J", "Gutter", "10 år", "15/16 år", "Gutter10",
-                    "Gutter15/16", "GJ10", "Tempo-15-16", "Gut 10", "Mann 10", "Herre 10", "Dame 10", "M6"):
+                    "Gutter15/16", "GJ10", "Tempo-15-16", "Gut 10", "Mann 10", "Herre 10", "Dame 10", "M6",
+                    # from the review of 2f07fb2
+                    "G/J", "Gutter/Jenter", "Gutter og jenter", "M 1-5", "M3-5"):
             self.assertTrue(eqtiming.is_youth(cls), f"expected youth: {cls}")
         for cls in ("M17+", "K17-19", "M 17-19", "M20-24", "K30-39", "M Senior", "K Junior", "Trim kl. 10.00",
                     "U23", "M Junior elite", "Trim 14+", "Menn Mosjon 16 år +", "Herrer 16 år og eldre, 2 runder",
@@ -162,7 +164,11 @@ class TestPiiAndScrapers(unittest.TestCase):
                     "Menn 15 mil", "Pulje 1-4", "Startnr 1-20", "Trim kl. 10-12", "Etappe 1-3", "14-15 mai",
                     "40 km 1", "50 km - 2", "M1", "M5", "K4", "Menn 1", "Aktiv 1", "Herrer 2",
                     "Aldersbestemt menn 35-39 (78km)", "M Master <50", "Aktiv menn U-23", "15 år og eldre",
-                    "TRIM 11 år og eldre", "Turritt (10 års klasser)", "M70 (70 år og eldre)", "Menn 17 - 75 år"):
+                    "TRIM 11 år og eldre", "Turritt (10 års klasser)", "M70 (70 år og eldre)", "Menn 17 - 75 år",
+                    # from the review of 2f07fb2
+                    "14-15 august", "14-15. mai", "Menn 10. mai", "1-2 desember", "Turklasse fra og med 16 år",
+                    "f.o.m. 16 år", "Min. 16 år", "Aldersgrense 16 år", "Pulje-1-4", "Etappe-1-3",
+                    "Startnr: 1-20", "Kategori 1-3", "Jenter/Kvinner", "Menn / Gutter"):
             self.assertFalse(eqtiming.is_youth(cls), f"expected adult: {cls}")
 
     def test_eqtiming_total_drops_dns_and_youth(self):

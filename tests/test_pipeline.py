@@ -213,6 +213,22 @@ class TestHarvestYouth(unittest.TestCase):
         with self.assertRaises(ValueError):
             harvest.without_youth("ultimate", {}, 2026)
 
+    def test_rr_year_over_age_no_zero_age_one_group_name_and_numbered_list_name(self):
+        """YEAR (the age turned this year) wins over a chronological AGE; an age of 0 or less is a
+        missing birth date; " / " inside one group name is not a level; a list name counts only by
+        its words, since its numbers are menu numbers, dates and cup rounds."""
+        lists = {"Results": {"fields": ["BIB", "YEAR", "AGE"], "groups": {
+                     "#1_Ritt / #2_Menn": [[1, "2009", "16"], [2, "", "0"], [3, "2026", ""], [4, "", "15"],
+                                           [5, "2012", "30"], [6, "2027", ""]],
+                     "#1_Jenter / Kvinner": [[7, "1990", ""]], "#1_Ritt / #3_Gutter": [[8, "1990", ""]]}},
+                 "01-02 Resultater": {"fields": ["BIB"], "groups": {"#1_Senior": [[9]]}}}
+        got = harvest.without_youth("rr", lists, 2026)
+        groups = got["Results"]["groups"]
+        self.assertEqual([r[0] for r in groups["#1_Ritt / #2_Menn"]], [1, 2, 3, 6])
+        self.assertEqual(groups["#1_Jenter / Kvinner"], [[7, "1990", ""]])
+        self.assertEqual(groups["#1_Ritt / #3_Gutter"], [])
+        self.assertEqual(got["01-02 Resultater"]["groups"], {"#1_Senior": [[9]]})
+
     def test_rr_event_flattens_every_level(self):
         replies = [{"lists": [{"Name": "Resultater", "Contest": "0"}], "server": "s", "key": "k"},
                    {"DataFields": ["BIB"], "data": {"#1_A": {"#1_B": {"#1_C": [[1]]}}, "#2_D": [[2]]}}]
@@ -232,11 +248,14 @@ class TestHarvestYouth(unittest.TestCase):
             harvest._dump(old, {"1": {"name": "", "km": None, "laps": 0, "rows": rows()}})
             rr = os.path.join(d, "rr", "2019", "9.json.gz")
             harvest._dump(rr, {"L": {"fields": ["BIB"], "groups": {"#1_M13-14": [[5]], "#2_Senior": [[6]]}}})
+            nested = os.path.join(d, "rr", "2019", "10.json.gz")  # no youth, but nested and an empty group
+            harvest._dump(nested, {"L": {"fields": ["BIB"], "groups": {"#1_A": {"#1_Senior": [[7]]}, "#2_B": None}}})
             for stray in (os.path.join(d, "eq", ".gitkeep"), os.path.join(d, "eq", "2019", "notes.txt")):
                 open(stray, "w").close()
-            self.assertEqual(harvest.scrub(log=lambda *a: None), (2, 2))
+            self.assertEqual(harvest.scrub(log=lambda *a: None), (3, 2))
             self.assertEqual([r[0] for r in jsonio.load(old)["1"]["rows"]], [1])
             self.assertEqual(jsonio.load(rr)["L"]["groups"], {"#1_M13-14": [], "#2_Senior": [[6]]})
+            self.assertEqual(jsonio.load(nested)["L"]["groups"], {"#1_A / #1_Senior": [[7]], "#2_B": []})
             self.assertEqual(harvest.scrub(log=lambda *a: None), (0, 0))
 
 

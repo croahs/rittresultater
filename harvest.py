@@ -205,34 +205,34 @@ def _flat(groups, prefix=None):
 
 
 def _rr_youth(group, fields, row, year):
-    """A raceresult row of a rider under 17: by its group ("#3_M13-14", or "#1_Contest / #2_K15-16"),
-    a class column, an AGE column, or the year of birth (the age turned this year, as classes count it).
+    """A raceresult row of a rider under 17: by its group ("#3_M13-14", or "#1_Contest / #2_K15-16"; a " / "
+    inside one group's name is not a level), a class column, or the age: from the year of birth (the age
+    turned this year, as classes count it), else from an AGE column. An age under 1 is a missing birth date.
     All raceresult rows on the branch line up with their fields; a row that doesn't is judged by its group."""
-    if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in group.split(" / ")):
+    if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in re.split(r" / (?=#\d+_)", group)):
         return True
     if not isinstance(row, list) or len(row) != len(fields):
         return False
-    for f, v in zip(fields, row):
-        f, v = (f if isinstance(f, str) else "").strip("[] "), str(v).strip()
-        if RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v):
-            return True
-        if f.upper() == "YEAR" and re.fullmatch(r"(?:19|20)\d\d", v) and year - int(v) < 17:
-            return True
-        if f.upper() == "AGE" and re.fullmatch(r"\d{1,2}", v) and int(v) < 17:
-            return True
-    return False
+    cols = {(f if isinstance(f, str) else "").strip("[] ").upper(): str(v).strip() for f, v in zip(fields, row)}
+    if any(RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v) for f, v in cols.items()):
+        return True
+    born, age = cols.get("YEAR", ""), cols.get("AGE", "")
+    if re.fullmatch(r"(?:19|20)\d\d", born):
+        return 0 < year - int(born) < 17
+    return bool(re.fullmatch(r"\d{1,2}", age)) and 0 < int(age) < 17
 
 
 def without_youth(src, lists, year):
     """One race's lists (eq_event() or rr_event()) without riders under 17. The harvest branch is
     public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache.
-    A row whose class says nothing of age (Trim, an empty class) stays."""
+    A row whose class says nothing of age (Trim, an empty class) stays. A list named for youth in words
+    ("02 - Total Ungdom") is dropped whole."""
     if src == "eq":
         return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3])]}
                 for sid, st in lists.items()}
     if src != "rr":
         raise ValueError(f"unknown source: {src}")
-    return {name: {**l, "groups": {g: [] if eqtiming.is_youth(name) or not isinstance(rows, list) else
+    return {name: {**l, "groups": {g: [] if eqtiming.is_youth_name(name) or not isinstance(rows, list) else
                                    [r for r in rows if not _rr_youth(g, l["fields"], r, year)]
                                    for g, rows in _flat(l["groups"]).items()}}
             for name, l in lists.items()}
@@ -241,7 +241,7 @@ def without_youth(src, lists, year):
 def _rows(src, lists):
     if src == "eq":
         return sum(len(st["rows"]) for st in lists.values())
-    return sum(len(rows) if isinstance(rows, list) else 1 for l in lists.values() for rows in _flat(l["groups"]).values())
+    return sum(len(rows) if isinstance(rows, list) else 0 for l in lists.values() for rows in _flat(l["groups"]).values())
 
 
 def scrub(log=print):
