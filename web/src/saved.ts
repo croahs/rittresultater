@@ -18,9 +18,12 @@ type Ride = { race_key: string; speed: number | null; km: number | null };
 
 export function getSaved(rider: string): Promise<Saved> {
   if (!cache.has(rider)) {
-    cache.set(rider, ridOf(rider).then((rid) => fetch(`${API}power?rider=${encodeURIComponent(rid)}`, { cache: "no-store" }))
+    // A failed request (network, server error) is not remembered, so the next look asks again.
+    const failed = () => { if (cache.get(rider) === p) cache.delete(rider); return none; };
+    const p: Promise<Saved> = ridOf(rider).then((rid) => fetch(`${API}power?rider=${encodeURIComponent(rid)}`, { cache: "no-store" }))
       .then(async (r) => {
-        if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return none;
+        if (!r.ok) return failed();
+        if (!(r.headers.get("content-type") || "").includes("json")) return none;
         const b = await r.json() as { enabled?: boolean; rows?: Row[]; rides?: Ride[]; clipYears?: number[]; hidden?: boolean };
         return {
           enabled: !!b.enabled,
@@ -30,7 +33,8 @@ export function getSaved(rider: string): Promise<Saved> {
           hidden: !!b.hidden,
         };
       })
-      .catch(() => none));
+      .catch(failed);
+    cache.set(rider, p);
   }
   return cache.get(rider)!;
 }

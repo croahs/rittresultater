@@ -33,7 +33,7 @@ export default function Rivals({ a, isMe, onRider, index }: { a: Athlete; isMe: 
       headToHead(a.id, r).then((o) => {
         setExtra((m) => new Map(m).set(id, o)); setCur(id); setTab("closest");
         duelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      }).catch(() => { /* races.json didn't load; picking the rider again tries again (getJSON keeps no failure) */ });
       return;
     }
     setCur(id);
