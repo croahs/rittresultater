@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test": "node scripts/check-results.mjs",
+    "test": "node scripts/test.mjs",
     "data": "node scripts/copy-data.mjs",
     "predev": "node scripts/copy-data.mjs",
     "dev": "vite",

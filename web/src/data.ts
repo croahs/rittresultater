@@ -70,7 +70,7 @@ export const raceKey = (r: { date: string; race: string }) => `${r.date}|${r.rac
 
 export interface IndexRider { id: string; name: string; club: string; races: number; shard: string | null; sex?: Sex }
 /** The shard file a rider's data key is in, without the index: the key's digits mod 64, two digits
- *  (rivals.py shard(); scripts/check-results.mjs holds it to every entry of data/riders/index.json). */
+ *  (rivals.py shard(); scripts/test.mjs holds it to every entry of data/riders/index.json). */
 export const shardOf = (key: string) => String([...key.replace(/\D/g, "")].reduce((m, c) => (m * 10 + Number(c)) % 64, 0)).padStart(2, "0");
 export interface Site { default_rider: string; profiles: string[]; activity_links?: boolean; contact?: string }
 

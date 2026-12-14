@@ -1,0 +1,18 @@
+{
+  "id": "1069",
+  "name": "Ola Testrytter",
+  "club": "Testklubben CK",
+  "age_class": "M 45-49",
+  "sex": "M",
+  "results": [
+    { "race": "Testrittet 2023", "date": "2023-05-01", "type": "Road", "class": null, "time": "01:43:18", "winner": "01:37:36",
+      "place": 22, "overall_place": 22, "field": 646, "overall_field": 658, "top_pct": 3.41, "behind_pct": 5.8, "turritt": "" },
+    { "race": "Testløpet 2024", "date": "2024-06-02", "type": "Gravel", "class": null, "time": "02:10:00", "winner": "02:10:00",
+      "place": 1, "overall_place": 1, "field": 120, "overall_field": 120, "top_pct": 0.83, "behind_pct": 0, "turritt": "" },
+    { "race": "Prøverunden 2019", "date": "2019-05-05", "type": "Road", "class": null, "time": "DNF", "winner": "01:36:41",
+      "place": null, "overall_place": "", "field": 96, "overall_field": 96, "top_pct": null, "behind_pct": null, "turritt": "" }
+  ],
+  "opponents": [],
+  "rivals": [],
+  "insights": {}
+}

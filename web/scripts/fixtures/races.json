@@ -1,0 +1,16 @@
+{
+  "races": [
+    { "id": "t5", "name": "Femte prøve 2024", "date": "2024-08-01", "type": "Road",
+      "rows": [["A", "Anne A", "", "", "M", 4000], ["B", "Berit B", "", "", "M", null]] },
+    { "id": "t1", "name": "Første prøve 2024", "date": "2024-04-01", "type": "Road",
+      "rows": [["A", "Anne A", "", "", "Elite", 3600], ["C", "Cato C", "", "", "Elite", 3650], ["B", "Berit B", "", "", "Elite", 3700]] },
+    { "id": "t2", "name": "Andre prøve 2024", "date": "2024-05-01", "type": "TT",
+      "rows": [["B", "Berit B", "", "", "M", 1800], ["A", "Anne A", "", "", "M", 1800]] },
+    { "id": "t3", "name": "Tredje prøve 2024", "date": "2024-06-01", "type": "Gravel",
+      "rows": [["B", "Berit B", "", "", "M", 3000], ["A", "Anne A", "", "", "Turklasse", null]] },
+    { "id": "t4", "name": "Fjerde prøve 2024", "date": "2024-07-01", "type": "MTB",
+      "rows": [["A", "Anne A", "", "", "M", null], ["B", "Berit B", "", "", "M", null]] },
+    { "id": "t6", "name": "Uten Berit 2024", "date": "2024-09-01", "type": "Road",
+      "rows": [["A", "Anne A", "", "", "M", 3000], ["C", "Cato C", "", "", "M", 3100]] }
+  ]
+}
