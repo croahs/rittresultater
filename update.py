@@ -164,7 +164,7 @@ def points_json(rider, r):
     rid = r.get("_race_id") or r.get("Race id")
     return {
         "rider_id": rider["id"],
-        "race_id": rid or f"raceresult:{sskcup.EVENT}:cup{m.group(1) if m else r['Race']}",
+        "race_id": rid or sskcup.race_id(int(r["Date"][:4]), m.group(1) if m else r["Race"]),
         "name": r["Race"],
         "series": "kermesse" if (rid or "").startswith("eqtiming:") else "ssk cup",
         "date": r["Date"],

@@ -14,6 +14,7 @@ import eqtiming
 import fetch_queue
 import jsonio
 import riderids
+import sskcup
 import sync
 import update
 
@@ -140,6 +141,35 @@ class TestJsonFiles(unittest.TestCase):
             p = os.path.join(tmp, "f.json.gz")
             jsonio.dump(p, {"a": "æ"}, ensure_ascii=False, separators=(",", ":"))
             self.assertEqual(jsonio.load(p), {"a": "æ"})
+
+
+class TestSskCupYears(unittest.TestCase):
+    def _main(self, start_date):
+        act = {"id": "a1", "name": "SSK Cup 2", "type": "Ride", "start_date_local": start_date}
+        icu = mock.Mock()
+        icu.activities.return_value = [act]
+        icu.s.get.return_value.json.return_value = {"icu_intervals": []}
+        rider = {"id": "t", "ssk_cup": {"name": "NOBODY Test"}}
+        with mock.patch.dict(build.METRICS, {}, clear=False), mock.patch("build.save_metrics"):
+            build.METRICS.pop("ssk:a1:0", None)
+            return sskcup.main(rider, icu, _quiet)
+
+    def test_activity_in_a_year_without_a_cup_is_not_matched(self):
+        """'SSK Cup 2' in 2027 must not get 2026's round 2 (only 2026 is configured)."""
+        self.assertEqual(self._main("2027-05-19T18:00:00"), [])
+
+    def test_activity_in_a_configured_year_is_matched(self):
+        rows = self._main("2026-05-20T18:00:00")
+        self.assertEqual([r["Race"] for r in rows], ["SSK Cup 2"])
+
+    def test_race_id_and_dates_unchanged_for_2026(self):
+        row = {"Race": "SSK Cup 2", "Date": "2026-05-20", "Class": "", "Placement": "", "Riders in class": "",
+               "Points": "", "Winner points": "", "Race laps": "", "Race time": "", "Distance (km)": "",
+               "Average speed (km/h)": "", "Average Power": "", "Normalized Power": "", "Note": "",
+               "intervals.icu activity": ""}
+        self.assertEqual(update.points_json({"id": "t"}, row)["race_id"], "raceresult:391696:cup2")
+        self.assertEqual(sskcup.round_date(2026, 2), ("2026-05-20", True))
+        self.assertEqual(sskcup.round_date(2025, 1), ("2025-04-23", True))
 
 
 if __name__ == "__main__":
