@@ -55,10 +55,10 @@ def derive(r):
     Columns whose inputs are missing (no distance, no climbing) are left blank."""
     t = secs(r["Time"]) if ":" in r["Time"] else None  # lapped riders have no time
     dist = float(r["Distance (km)"]) if r.get("Distance (km)") else None
-    cp, cn = int(r["Placement in class"]), int(r["Class participants (not officials or DNS, DNF included)"])
-    op, on = int(r["Overall placement"]), int(r["Overall participants (not officials or DNS, DNF included)"])
-    r["Percentile in class"] = rnd(cp / cn * 100)
-    r["Overall percentile"] = rnd(op / on * 100)
+    # A DNF has no place (empty), so no percentile.
+    pct = lambda place, n: rnd(int(r[place]) / int(r[n]) * 100) if r.get(place) else ""
+    r["Percentile in class"] = pct("Placement in class", "Class participants (not officials or DNS, DNF included)")
+    r["Overall percentile"] = pct("Overall placement", "Overall participants (not officials or DNS, DNF included)")
     # The hand sheet's speed comes from the bike computer, not official distance/time;
     # this is only a fallback, overwritten from the intervals.icu activity when matched.
     if not r.get("Average speed (km/h)") and dist and t:
