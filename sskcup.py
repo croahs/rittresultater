@@ -19,11 +19,11 @@ import json
 import os
 import re
 import time
-import unicodedata
 
 import requests
 
 import jsonio
+import raceresult
 import sync
 
 STREAMS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "intervals")
@@ -120,9 +120,7 @@ def fetch_earlier(log=print):
                 log(f"GeoProvider Cup {year} round {n}: {x}")
 
 
-def fold(name):
-    s = unicodedata.normalize("NFD", name.lower().replace("ø", "o").replace("æ", "ae"))
-    return sorted(re.sub(r"[^\w\s-]", " ", re.sub(r"[\u0300-\u036f]", "", s)).split())
+fold = raceresult.fold  # rivals.py matches site riders to the cup's lists with it
 
 
 def name_for(name):

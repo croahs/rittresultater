@@ -217,5 +217,10 @@ class TestSameNameRiders(unittest.TestCase):
             self.assertEqual(eqtiming.registry_races(entry, "Ola Nordmann", rider=12)[0]["class_place"], 2)
 
 
+class TestOneFold(unittest.TestCase):
+    def test_sskcup_uses_raceresult_fold(self):
+        self.assertIs(sskcup.fold, raceresult.fold)
+
+
 if __name__ == "__main__":
     unittest.main()
