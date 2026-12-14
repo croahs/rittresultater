@@ -317,14 +317,13 @@ def registry_races(entry, name, rider=None):
     """The rider's results in one registry race on EQ, by EQ id or else by name, shaped like
     races(). Stages matching entry["skip_classes"] (e.g. "uten tid") are left out."""
     import raceresult
-    want, out = raceresult.fold(name), []
+    out = []
     skip = re.compile(entry["skip_classes"], re.I) if entry.get("skip_classes") else None
     for stage, stage_name in event_stages(entry["event"]):
         if (skip and skip.search(stage_name)) or (entry.get("stage") and stage != entry["stage"]):
             continue
         rows = [r for r in named_list(entry["event"], stage) if r[1] is not None]  # as before: without anonymised rows
-        me = next((r for r in rows if rider and r[0] == rider), None) or \
-            next((r for r in rows if raceresult.fold(r[1]) == want), None)
+        me = next((r for r in rows if rider and r[0] == rider), None) or raceresult.only_match(rows, name)
         if not me or me[4] == "DNS":
             continue
         pool = [[r[0], r[3], r[4], r[5], r[6]] for r in rows]  # the shape _rank() and races() use

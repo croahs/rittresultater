@@ -118,10 +118,9 @@ def _age(c):
 
 def races(entry, name):
     """The rider's result (by name) in one registry race, shaped like eqtiming.races()."""
-    want = raceresult.fold(name)
     lister = smartres_list if entry.get("smartres") else result_list
     rows = lister(entry["event"], entry.get("distance", 1))
-    me = next((r for r in rows if raceresult.fold(r[1]) == want), None)
+    me = raceresult.only_match(rows, name)
     if not me or not me[0].isdigit() or ":" not in me[4]:
         return []
     age = [r for r in rows if _age(r[3]) == _age(me[3])]

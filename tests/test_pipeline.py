@@ -14,9 +14,11 @@ import eqtiming
 import fetch_queue
 import harvest
 import jsonio
+import raceresult
 import riderids
 import sskcup
 import sync
+import ultimate
 import update
 
 
@@ -183,6 +185,36 @@ class TestHarvestYouth(unittest.TestCase):
         with mock.patch.object(harvest, "_get", side_effect=replies):
             got = harvest.eq_event(555)
         self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4])
+
+
+class TestSameNameRiders(unittest.TestCase):
+    """Two riders with one name can't be told apart by name: neither is taken (as birken.races)."""
+
+    def test_ultimate_duplicate_name_matches_nobody(self):
+        rows = [["1", "Ola Nordmann", "CK A", "M40", "3:00:00"], ["2", "Ola Nordmann", "CK B", "M50", "3:10:00"],
+                ["3", "Kari Hansen", "CK C", "K40", "3:20:00"]]
+        entry = {"event": 1, "name": "Test 2026", "date": "2026-06-01"}
+        with mock.patch.object(ultimate, "result_list", return_value=rows):
+            self.assertEqual(ultimate.races(entry, "Ola Nordmann"), [])
+            self.assertEqual(ultimate.races(entry, "Kari Hansen")[0]["class_place"], 3)
+
+    def test_raceresult_duplicate_name_matches_nobody(self):
+        lists = {"M40": [["1", "NORDMANN Ola", "03:00:00"]], "M50": [["1", "NORDMANN Ola", "03:10:00"]],
+                 "K40": [["1", "HANSEN Kari", "03:20:00"]]}
+        entry = {"event": 1, "name": "Test 2026", "date": "2026-06-01"}
+        with mock.patch.object(raceresult, "result_list", return_value=lists):
+            self.assertEqual(raceresult.races(entry, "Ola Nordmann"), [])
+            self.assertEqual([r["stage"] for r in raceresult.races(entry, "Kari Hansen")], ["K40"])
+
+    def test_eqtiming_duplicate_name_matches_only_by_id(self):
+        rows = [[11, "Ola Nordmann", "CK A", "M40-44", "TIME", 3600000, "P1"],
+                [12, "Ola Nordmann", "CK B", "M50-54", "TIME", 3700000, "P1"]]
+        entry = {"event": 1, "name": "Test 2026", "date": "2026-06-01"}
+        with mock.patch.object(eqtiming, "event_stages", return_value=[(1, "Ritt")]), \
+             mock.patch.object(eqtiming, "named_list", return_value=rows), \
+             mock.patch.object(eqtiming, "stage_km", return_value=None):
+            self.assertEqual(eqtiming.registry_races(entry, "Ola Nordmann"), [])
+            self.assertEqual(eqtiming.registry_races(entry, "Ola Nordmann", rider=12)[0]["class_place"], 2)
 
 
 if __name__ == "__main__":
