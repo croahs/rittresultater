@@ -229,8 +229,8 @@ def _rr_youth(group, fields, row, year):
 def without_youth(src, lists, year):
     """One race's lists (eq_event() or rr_event()) without riders under 17. The harvest branch is
     public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache.
-    A row whose class says nothing of age (Trim, an empty class) stays. A list named for youth in words
-    ("02 - Total Ungdom") is dropped whole."""
+    A row whose class says nothing of age (Trim, an empty class) stays. A list named for youth, in words or
+    as a youth class ("02 - Total Ungdom", "Resultater|U16"; never by bare numbers), is dropped whole."""
     if src == "eq":
         return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3])]}
                 for sid, st in lists.items()}

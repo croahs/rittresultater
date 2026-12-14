@@ -215,8 +215,8 @@ class TestHarvestYouth(unittest.TestCase):
 
     def test_rr_year_over_age_no_zero_age_one_group_name_and_numbered_list_name(self):
         """YEAR (the age turned this year) wins over a chronological AGE; an age of 0 or less is a
-        missing birth date; " / " inside one group name is not a level; a list name counts only by
-        its words, since its numbers are menu numbers, dates and cup rounds."""
+        missing birth date; " / " inside one group name is not a level; a list name counts by its
+        words or a youth class, never by bare numbers (menu numbers, dates and cup rounds)."""
         lists = {"Results": {"fields": ["BIB", "YEAR", "AGE"], "groups": {
                      "#1_Ritt / #2_Menn": [[1, "2009", "16"], [2, "", "0"], [3, "2026", ""], [4, "", "15"],
                                            [5, "2012", "30"], [6, "2027", ""], [10, "2026", "15"]],

@@ -52,7 +52,7 @@ _NOT_AGE = (r"(?!\d)(?![.,:]\d)(?!\s*(?:km|k\b|t\b|timer?\b|timar\b|mil\b|min|kl
 _OPEN = r"(?!\s*\+)"  # "14+" is open upwards; only for one age: "M15-16 + Junior" is two classes
 _UNDER = re.compile(r"(?:(?<![\w.])u\s?[-/]?\s?|\bunder\s+|<\s*)(\d{1,2})" + _NOT_AGE, re.I)  # U16, U-15, under 13, <17
 _SEP = r"\s*(?:[-–/´'’]|til)\s*"
-_CLASS = (r"(?:\b(?:[mkgj]|mk|gj|jg|m/k|k/m|g/j|j/g)\s?-?\s?"
+_CLASS = (r"(?:(?<![\w.])(?:[mkgj]|mk|gj|jg|m/k|k/m|g/j|j/g)\s?-?\s?"  # not the m of "f.o.m"
           r"|\b(?:menn|mann|kvinner?|damer?|herrer?|gutter|gutt|gut|gutar|jenter?|boys|girls|åpen|aktiv)\s*)")
 _RANGE = re.compile(r"(?<![\d.,:/])(?<!\d[-–])(\d{1,2})\s*(?:[-–]|til)\s*(\d{1,2})" + _NOT_AGE, re.I)  # "13-16"
 _RANGE_NOT_AGE = re.compile(r"(?:pulje|startnr\.?|nr\.?|kl\.?|etappe|stage|heat|lag|seedet|gruppe|\bkat(?:egori)?\.?|"
@@ -61,7 +61,7 @@ _CLASS_RANGE = re.compile(_CLASS + r"(\d{1,2})" + _SEP + r"(\d{1,2})" + _NOT_AGE
 _CLASS_AGE = re.compile(_CLASS + r"(\d{1,2})" + _NOT_AGE + _OPEN + r"(?!" + _SEP + r"\d)", re.I)  # "M10", "K 9"
 _YEARS = re.compile(r"(?<![\d.,:])(\d{1,2})\s*år(?!s)(?!\s*\+)(?!\s*(?:og|eller)\s+(?:eldre|over|oppover|opp\b))",
                     re.I)  # "10 år", "15/16 år" (not "fra 16 år", "13 år +")
-_FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|(?<!\d)(?<!\d\s)\bmin(?:imum)?\.?|\baldersgrense)"
+_FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|(?<!\d)(?<!\d\s)\bmin\.?|\bminimum|\baldersgrense)"
                    r"(?:\s*[:\-–])?\s*$", re.I)  # a lower limit before an age in years: "fra og med 16 år", "Min: 16 år"
 
 
