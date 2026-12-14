@@ -689,9 +689,9 @@ def search(opps, q):
 
 def write(opps, analysis):
     with open(os.path.join(HERE, "rivals.json"), "w", encoding="utf-8") as f:
-        json.dump({"rider": ME, "rivals": [o["turritt_id"] for o in rivals(opps)],
-                   "insights": insights(opps, club_table(ME, EVS)), "opponents": opps},
-                  f, ensure_ascii=False, indent=1)
+        f.write(json.dumps({"rider": ME, "rivals": [o["turritt_id"] for o in rivals(opps)],
+                            "insights": insights(opps, club_table(ME, EVS)), "opponents": opps},
+                           ensure_ascii=False, indent=1))
     cols = ["turritt_id", "name", "club", "age_class", "races", "wins", "losses", "draws",
             "same_class_races", "same_class_wins", "same_class_losses", "avg_gap_s", "median_gap_pct"]
     with open(os.path.join(HERE, "rivals.csv"), "w", newline="", encoding="utf-8") as f:
@@ -755,12 +755,13 @@ def followed():
         return {ME}
 
 
-def rider_object(entry, evs, full):
+def rider_object(entry, evs, full, mine=None):
     """One rider for the site. full (riders in riders.json, who asked for their data): head-to-head
     with every opponent over all their races. Otherwise results only; the app can still compute
     head-to-head with anyone from races.json."""
     me = entry["id"]
-    mine = [ev for ev in evs if me in ev["by_id"]]
+    if mine is None:  # the events they rode, in order (write_all passes this from an index)
+        mine = [ev for ev in evs if me in ev["by_id"]]
     urls = {ev["race_id"]: ev["sheet"]["Turritt"] for ev in mine}
     opps, analysis = build(me, mine, None if full else [])
     results = [{
@@ -838,7 +839,7 @@ def update_rider(tid):
     riders[tid] = rider_object(entry, evs, True)
     for p, obj in ((path, riders), (os.path.join(data, "index.json"), index)):
         with open(p, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
     return riders[tid]
 
 
@@ -862,8 +863,8 @@ def write_all(evs):
     os.makedirs(os.path.join(data, "riders"), exist_ok=True)
     def dump(path, obj):
         with open(os.path.join(data, path), "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    races_out, seen = [], defaultdict(list)
+            f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+    races_out, seen, events_of = [], defaultdict(list), defaultdict(list)
     for ev in evs:
         sh = ev["sheet"]
         dist, elev = float(sh["Distance (km)"] or 0), float(sh["Elevation gain (m)"] or 0)
@@ -877,6 +878,7 @@ def write_all(evs):
         })
         for tid, (r, _) in ev["by_id"].items():
             seen[tid].append((iso(sh["Date"]), r))
+            events_of[tid].append(ev)
     races_out.sort(key=lambda r: r["date"])
     dump("races.json", {
         "scope": "Turritt result lists of every race ridden by the riders in riders.json (data/results.json). "
@@ -898,7 +900,7 @@ def write_all(evs):
     follow = followed()
     shards = defaultdict(dict)
     for entry in index:
-        shards[entry["shard"]][entry["id"]] = rider_object(entry, evs, entry["id"] in follow)
+        shards[entry["shard"]][entry["id"]] = rider_object(entry, evs, entry["id"] in follow, events_of[entry["id"]])
 
     riders_dir = os.path.join(data, "riders")
     for f in os.listdir(riders_dir):  # clear files from earlier layouts
@@ -966,7 +968,7 @@ def write_summary(evs, index_ids):
         kmh, ev, f, _ = quick[0]
         out["fastest_avg"] = {"name": title(ev["sheet"]), "kmh": round(kmh, 1), "rider": who(f[0][1])}
     with open(os.path.join(HERE, "data", "summary.json"), "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        f.write(json.dumps(out, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
     return out
 
 
