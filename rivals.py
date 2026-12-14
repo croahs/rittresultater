@@ -18,7 +18,7 @@ sex comes from the classes the lists put them in (K 40-44, Kvinner, ...; genders
 names, and a woman also gets her place among the women of the same pool. Unclear riders keep
 sex null and their class counts ("sex_votes") in their profile.
 
-  python3 rivals.py                 writes rivals.json, rivals.csv, race_analysis.csv (you)
+  python3 rivals.py                 writes rivals.json (you)
                                     and data/ for every rider (races.json, riders/index.json, riders/shard-NN.json)
   python3 rivals.py søk <navn>      head-to-head against riders matching <navn>
   python3 rivals.py rytter <id>     rebuild one rider's full profile in data/riders (after "fetch all my races")
@@ -28,6 +28,7 @@ import csv
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -53,7 +54,7 @@ OWN_DISTANCE = eqtiming.OWN_DISTANCE  # classes in a list that ride their own di
 SWITCH_LIMIT = 0  # a race moves to its own timer only when none of the followed riders' head-to-heads are lost
 # Women's classes: K 40-44, K30-39, Ke (elite), J 17-19 (jenter; boys are M 17-19 in the same lists), Kvinner, Damer.
 WOMEN = re.compile(r"^(k|j|ke)(\s|\d|$)|kvinne|dame|jente", re.I)
-MEN = re.compile(r"^(m|g)(\s|\d|$)|^menn|herre|gutt", re.I)
+MEN = re.compile(r"^(m|g)(\s|\d|$)|\b(menn|mann)\b|herre|gutt", re.I)
 
 
 def races():
@@ -356,9 +357,12 @@ def class_sex(r):
     """"K" or "M" from what the list says: the age class (K 40-44, M Junior, Kvinner), else the
     start group (Elite Kvinner). None when it says neither. First names are never used."""
     for text in ((r[8] or "").strip(), (r[3] or "").strip()):
-        if WOMEN.search(text):
+        women, men = WOMEN.search(text), MEN.search(text)
+        if women and men:  # "Menn/Kvinner": a mixed class says nothing about one rider
+            continue
+        if women:
             return "K"
-        if MEN.search(text):
+        if men:
             return "M"
     return None
 
@@ -684,23 +688,11 @@ def search(opps, q):
             print(f"  {m['date']}  {m['race']:<32} du {res}  {fmt_gap(m['gap_s'])}  (deres tid {m['their_time']}){other}")
 
 
-def write(opps, analysis):
+def write(opps, evs):
     with open(os.path.join(HERE, "rivals.json"), "w", encoding="utf-8") as f:
-        json.dump({"rider": ME, "rivals": [o["turritt_id"] for o in rivals(opps)],
-                   "insights": insights(opps, club_table(ME, EVS)), "opponents": opps},
-                  f, ensure_ascii=False, indent=1)
-    cols = ["turritt_id", "name", "club", "age_class", "races", "wins", "losses", "draws",
-            "same_class_races", "same_class_wins", "same_class_losses", "avg_gap_s", "median_gap_pct"]
-    with open(os.path.join(HERE, "rivals.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, cols + ["rival_rank"], extrasaction="ignore")
-        w.writeheader()
-        rank = {o["turritt_id"]: i + 1 for i, o in enumerate(rivals(opps))}
-        for o in opps:
-            w.writerow({**o, "rival_rank": rank.get(o["turritt_id"], "")})
-    with open(os.path.join(HERE, "race_analysis.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, list(analysis[0]), extrasaction="ignore")
-        w.writeheader()
-        w.writerows(analysis)
+        f.write(json.dumps({"rider": ME, "rivals": [o["turritt_id"] for o in rivals(opps)],
+                            "insights": insights(opps, club_table(ME, evs)), "opponents": opps},
+                           ensure_ascii=False, indent=1))
 
 
 def iso(d):
@@ -752,12 +744,13 @@ def followed():
         return {ME}
 
 
-def rider_object(entry, evs, full):
+def rider_object(entry, evs, full, mine=None):
     """One rider for the site. full (riders in riders.json, who asked for their data): head-to-head
     with every opponent over all their races. Otherwise results only; the app can still compute
     head-to-head with anyone from races.json."""
     me = entry["id"]
-    mine = [ev for ev in evs if me in ev["by_id"]]
+    if mine is None:  # the events they rode, in order (write_all passes this from an index)
+        mine = [ev for ev in evs if me in ev["by_id"]]
     urls = {ev["race_id"]: ev["sheet"]["Turritt"] for ev in mine}
     opps, analysis = build(me, mine, None if full else [])
     results = [{
@@ -835,7 +828,7 @@ def update_rider(tid):
     riders[tid] = rider_object(entry, evs, True)
     for p, obj in ((path, riders), (os.path.join(data, "index.json"), index)):
         with open(p, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
     return riders[tid]
 
 
@@ -856,11 +849,13 @@ def points_by_name(index):
 def write_all(evs):
     """Static-site data for every rider in the cached lists: races.json, riders/index.json, riders/shard-NN.json."""
     data = os.path.join(HERE, "data")
-    os.makedirs(os.path.join(data, "riders"), exist_ok=True)
+    new_riders = os.path.join(data, "riders.new")  # built beside the old riders/, swapped in at the end
+    shutil.rmtree(new_riders, ignore_errors=True)
+    os.makedirs(new_riders)
     def dump(path, obj):
         with open(os.path.join(data, path), "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    races_out, seen = [], defaultdict(list)
+            f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+    races_out, seen, events_of = [], defaultdict(list), defaultdict(list)
     for ev in evs:
         sh = ev["sheet"]
         dist, elev = float(sh["Distance (km)"] or 0), float(sh["Elevation gain (m)"] or 0)
@@ -874,6 +869,7 @@ def write_all(evs):
         })
         for tid, (r, _) in ev["by_id"].items():
             seen[tid].append((iso(sh["Date"]), r))
+            events_of[tid].append(ev)
     races_out.sort(key=lambda r: r["date"])
     dump("races.json", {
         "scope": "Turritt result lists of every race ridden by the riders in riders.json (data/results.json). "
@@ -895,14 +891,17 @@ def write_all(evs):
     follow = followed()
     shards = defaultdict(dict)
     for entry in index:
-        shards[entry["shard"]][entry["id"]] = rider_object(entry, evs, entry["id"] in follow)
+        shards[entry["shard"]][entry["id"]] = rider_object(entry, evs, entry["id"] in follow, events_of[entry["id"]])
 
-    riders_dir = os.path.join(data, "riders")
-    for f in os.listdir(riders_dir):  # clear files from earlier layouts
-        os.remove(os.path.join(riders_dir, f))
-    dump(os.path.join("riders", "index.json"), index)
+    dump(os.path.join("riders.new", "index.json"), index)
     for k, v in shards.items():
-        dump(os.path.join("riders", f"shard-{k}.json"), v)
+        dump(os.path.join("riders.new", f"shard-{k}.json"), v)
+    riders_dir, old_riders = os.path.join(data, "riders"), os.path.join(data, "riders.old")
+    shutil.rmtree(old_riders, ignore_errors=True)
+    if os.path.isdir(riders_dir):  # also drops files from earlier layouts
+        os.rename(riders_dir, old_riders)
+    os.rename(new_riders, riders_dir)
+    shutil.rmtree(old_riders, ignore_errors=True)
     return len(index), sum(e["id"] in follow for e in index)
 
 
@@ -963,11 +962,11 @@ def write_summary(evs, index_ids):
         kmh, ev, f, _ = quick[0]
         out["fastest_avg"] = {"name": title(ev["sheet"]), "kmh": round(kmh, 1), "rider": who(f[0][1])}
     with open(os.path.join(HERE, "data", "summary.json"), "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        f.write(json.dumps(out, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
     return out
 
 
-def summary(opps, analysis):
+def summary(opps, analysis, evs):
     print(f"{len(opps)} motstandere i {len(analysis)} Turritt-ritt.\n")
     print("Mest møtt:")
     for o in opps[:10]:
@@ -995,7 +994,7 @@ def summary(opps, analysis):
         except statistics.StatisticsError:
             print(f"  {label:<16} –")
 
-    ins = insights(opps, club_table(ME, EVS))
+    ins = insights(opps, club_table(ME, evs))
     for typ, rs in ins["rivals_by_type"].items():
         print(f"\nRivaler, {typ}:")
         for o in rs[:5]:
@@ -1029,16 +1028,16 @@ if __name__ == "__main__":
         o = update_rider(sys.argv[2])
         print(f"{o['name']}: {len(o['results'])} ritt, {len(o['rivals'])} rivaler, {o['record']['opponents']} motstandere")
         sys.exit()
-    evs = EVS = events()
+    evs = events()
     opps, analysis = build(ME, evs)
     if len(sys.argv) > 2 and sys.argv[1] in ("søk", "sok", "search"):
         search(opps, " ".join(sys.argv[2:]))
     else:
-        write(opps, analysis)
+        write(opps, evs)
         n, written = write_all(evs)
         with open(os.path.join(HERE, "data", "riders", "index.json"), encoding="utf-8") as f:
             index_ids = {r["id"] for r in json.load(f)}
         s = write_summary(evs, index_ids)
-        summary(opps, analysis)
+        summary(opps, analysis, evs)
         print(f"\ndata/: {n} ryttere i indeksen, {written} med rivaler (ryttere i riders.json)")
         print(f"forsiden: {s['races']} ritt, {s['riders']} ryttere, {s['results']} resultater")

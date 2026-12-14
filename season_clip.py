@@ -6,8 +6,7 @@ start and riding home are left out. The clip plays all tracks together on one cl
 so they finish in the order of their race times.
 
 Usage:
-  python3 season_clip.py race_results_auto.csv season_clip.json [year]      # data
-  python3 season_clip.py race_results_auto.csv season_clip.html [year]      # standalone page
+  python3 season_clip.py race_results_auto.csv season_clip.json [year]
 
 Year defaults to the latest year in the sheet. Needs intervals.icu (key in
 INTERVALS_API_KEY, or the proxy adds it); GPS streams are cached in cache/intervals/.
@@ -105,17 +104,8 @@ def build(src, year=None):
 
 def main(src, dst, year=None):
     data = build(src, int(year) if year else None)
-    if dst.endswith(".html"):
-        with open(os.path.join(HERE, "season_clip.js"), encoding="utf-8") as f:
-            js = f.read()
-        with open(os.path.join(HERE, "season_clip_template.html"), encoding="utf-8") as f:
-            html = f.read()
-        out = (html.replace("/*SEASON_CLIP_JS*/", js)
-                   .replace("/*DATA*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":"))))
-    else:
-        out = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     with open(dst, "w", encoding="utf-8") as f:
-        f.write(out)
+        f.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     print(f"{len(data['races'])} races from {data['year']}"
           + (f"; skipped (no GPS): {', '.join(data['skipped'])}" if data["skipped"] else ""))
 
