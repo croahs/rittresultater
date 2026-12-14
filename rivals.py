@@ -53,7 +53,7 @@ OWN_DISTANCE = eqtiming.OWN_DISTANCE  # classes in a list that ride their own di
 SWITCH_LIMIT = 0  # a race moves to its own timer only when none of the followed riders' head-to-heads are lost
 # Women's classes: K 40-44, K30-39, Ke (elite), J 17-19 (jenter; boys are M 17-19 in the same lists), Kvinner, Damer.
 WOMEN = re.compile(r"^(k|j|ke)(\s|\d|$)|kvinne|dame|jente", re.I)
-MEN = re.compile(r"^(m|g)(\s|\d|$)|^menn|herre|gutt", re.I)
+MEN = re.compile(r"^(m|g)(\s|\d|$)|\b(menn|mann|herrer?)\b|gutt", re.I)
 
 
 def races():
@@ -356,9 +356,12 @@ def class_sex(r):
     """"K" or "M" from what the list says: the age class (K 40-44, M Junior, Kvinner), else the
     start group (Elite Kvinner). None when it says neither. First names are never used."""
     for text in ((r[8] or "").strip(), (r[3] or "").strip()):
-        if WOMEN.search(text):
+        women, men = WOMEN.search(text), MEN.search(text)
+        if women and men:  # "Menn/Kvinner": a mixed class says nothing about one rider
+            continue
+        if women:
             return "K"
-        if MEN.search(text):
+        if men:
             return "M"
     return None
 
