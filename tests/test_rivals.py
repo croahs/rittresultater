@@ -12,7 +12,7 @@ def row(age_class="", cls=""):
 class TestClassSex(unittest.TestCase):
     def test_men_words(self):
         for text in ("Menn", "Elite Menn", "Senior menn", "Junior menn", "Aktiv menn U-23",
-                     "Aktiv menn 30-39", "Herrer", "Herre Elite", "Mann 40"):
+                     "Aktiv menn 30-39", "Herrer", "Herre Elite", "Herreklasse", "Mann 40"):
             self.assertEqual(rivals.class_sex(row(text)), "M", text)
 
     def test_women_words(self):
