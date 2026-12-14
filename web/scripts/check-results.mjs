@@ -30,6 +30,13 @@ try {
     assert.ok(valid.results[0].beaten < 100);
   }
   console.log("Result loading: Thomas's DNF and both profile formats passed.");
+
+  // The server finds a rider's shard without the index: it must agree with every index entry (rivals.py shard()).
+  const { shardOf } = await server.ssrLoadModule("/src/data.ts");
+  const index = JSON.parse(readFileSync(new URL("../../data/riders/index.json", import.meta.url), "utf8"));
+  const off = index.filter((r) => r.shard !== shardOf(r.id));
+  assert.equal(off.length, 0, `shardOf disagrees with the index for ${off.slice(0, 5).map((r) => r.id).join(", ")}`);
+  console.log(`Shards: shardOf matches all ${index.length} index entries.`);
 } finally {
   await server.close();
 }

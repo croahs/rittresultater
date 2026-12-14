@@ -1,7 +1,7 @@
 // Shared by the Pages Functions in functions/api (kept outside functions/ so it isn't a route).
 
 import { sameName, validKey } from "../src/intervals";
-import { loadAthlete, type Athlete, type IndexRider, type Site } from "../src/data";
+import { loadAthlete, shardOf, type Athlete, type IndexRider, type Site } from "../src/data";
 import { isRid, makeIds, type Ids, type IdMap } from "../src/ids";
 
 export interface D1Result<T> { results: T[] }
@@ -130,9 +130,7 @@ export async function staticJSON<T>(ctx: Ctx, path: string): Promise<T | null> {
 export async function siteIds(ctx: Ctx): Promise<Ids> { return makeIds((await staticJSON<IdMap>(ctx, "ids.json")) || {}); }
 
 /** The data files' key for our rider id (a TurrittID until rivals.py moves to our ids), or null. */
-export async function dataKey(ctx: Ctx, rid: string, index?: IndexRider[] | null): Promise<string | null> {
-  index ??= await staticJSON<IndexRider[]>(ctx, "riders/index.json");
-  if (!index) return null;
+export async function dataKey(ctx: Ctx, rid: string, index: IndexRider[]): Promise<string | null> {
   const keys = new Set(index.map((r) => r.id));
   return (await siteIds(ctx)).toKey(rid, (k) => keys.has(k));
 }
@@ -221,17 +219,27 @@ export async function activities(key: string, oldest: string, newest: string): P
   } catch { return null; }
 }
 
-/** A rider's results from the site's own static data files, by our rider id. */
+/** A rider's results from the site's own static data files, by our rider id. The shard is worked out from
+ *  the data key (shardOf), so the 2.7 MB search index is never read; each file is fetched once per call. */
 export async function athleteFor(ctx: Ctx, rid: string): Promise<Athlete | null> {
-  const get = async <T,>(path: string): Promise<T> => {
-    const r = await ctx.env.ASSETS.fetch(new URL(`/data/${path}`, ctx.request.url).toString());
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    return r.json() as Promise<T>;
+  const files = new Map<string, Promise<unknown>>();
+  const get = <T,>(path: string): Promise<T> => {
+    if (!files.has(path)) files.set(path, ctx.env.ASSETS.fetch(new URL(`/data/${path}`, ctx.request.url).toString()).then((r) => {
+      if (!r.ok) throw new Error(`${path}: ${r.status}`);
+      return r.json();
+    }));
+    return files.get(path) as Promise<T>;
   };
   try {
-    const [site, index] = await Promise.all([get<Site>("site.json"), get<IndexRider[]>("riders/index.json")]);
-    const key = await dataKey(ctx, rid, index);
-    return key ? await loadAthlete(key, site, index, get) : null;
+    const [site, map] = await Promise.all([get<Site>("site.json"), get<IdMap>("ids.json").catch(() => ({} as IdMap))]);
+    // The same order as Ids.toKey: our id if the data is keyed by it, else the TurrittID it maps to.
+    for (const key of [rid, map[rid]]) {
+      if (!key) continue;
+      const shard = shardOf(key);
+      const inData = site.profiles.includes(key) || key in await get<Record<string, unknown>>(`riders/shard-${shard}.json`).catch(() => ({}));
+      if (inData) return await loadAthlete(key, site, [{ id: key, name: "", club: "", races: 0, shard }], get);
+    }
+    return null;
   } catch { return null; }
 }
 
