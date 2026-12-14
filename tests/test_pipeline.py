@@ -201,6 +201,25 @@ class TestHarvestYouth(unittest.TestCase):
         # 2009 is 17 in 2026; a row whose columns don't line up is judged by its group only
         self.assertEqual([r[0] for r in got["groups"]["#1_Tempo 10 km / #2_Menn Senior"]], [2, 5, 6])
 
+    def test_rr_nested_groups_age_column_list_name_and_bracketed_year(self):
+        """Groups nested a level deeper than rr_event flattened (101 such on the branch) are flattened,
+        not mangled; an AGE column, a youth list name and a padded [YEAR] each drop the row."""
+        lists = {"Results|Class": {"fields": ["BIB", "[YEAR]", "AGE"], "groups": {
+                     "#1_Ritt": {"#1_Menn": [[1, "1990", "36"], [2, " 2012 ", ""]], "#2_Kvinner": [[3, "", "15"]]}}},
+                 "01.1 - Results 30/50|02 - Total Ungdom": {"fields": ["BIB"], "groups": {"": [[4]]}}}
+        got = harvest.without_youth("rr", lists, 2026)
+        self.assertEqual(got["Results|Class"]["groups"], {"#1_Ritt / #1_Menn": [[1, "1990", "36"]], "#1_Ritt / #2_Kvinner": []})
+        self.assertEqual(got["01.1 - Results 30/50|02 - Total Ungdom"]["groups"], {"": []})
+        with self.assertRaises(ValueError):
+            harvest.without_youth("ultimate", {}, 2026)
+
+    def test_rr_event_flattens_every_level(self):
+        replies = [{"lists": [{"Name": "Resultater", "Contest": "0"}], "server": "s", "key": "k"},
+                   {"DataFields": ["BIB"], "data": {"#1_A": {"#1_B": {"#1_C": [[1]]}}, "#2_D": [[2]]}}]
+        with mock.patch.object(harvest, "_get", side_effect=replies):
+            got = harvest.rr_event(1)
+        self.assertEqual(got["Resultater"]["groups"], {"#1_A / #1_B / #1_C": [[1]], "#2_D": [[2]]})
+
     def test_fetch_and_scrub_store_no_youth(self):
         rows = lambda: [[1, "A", "C", "M40-44", "TIME", 1, "P", 1], [2, "B", "C", "Rekrutt 8-9", "TIME", 1, "P", 1]]
         with tempfile.TemporaryDirectory() as d, mock.patch.object(harvest, "DIR", d), \
@@ -211,8 +230,13 @@ class TestHarvestYouth(unittest.TestCase):
             self.assertEqual([r[0] for r in harvest.lists("eq:7", "2020-05-01")["1"]["rows"]], [1])
             old = os.path.join(d, "eq", "2019", "8.json.gz")
             harvest._dump(old, {"1": {"name": "", "km": None, "laps": 0, "rows": rows()}})
-            self.assertEqual(harvest.scrub(log=lambda *a: None), (1, 1))
+            rr = os.path.join(d, "rr", "2019", "9.json.gz")
+            harvest._dump(rr, {"L": {"fields": ["BIB"], "groups": {"#1_M13-14": [[5]], "#2_Senior": [[6]]}}})
+            for stray in (os.path.join(d, "eq", ".gitkeep"), os.path.join(d, "eq", "2019", "notes.txt")):
+                open(stray, "w").close()
+            self.assertEqual(harvest.scrub(log=lambda *a: None), (2, 2))
             self.assertEqual([r[0] for r in jsonio.load(old)["1"]["rows"]], [1])
+            self.assertEqual(jsonio.load(rr)["L"]["groups"], {"#1_M13-14": [], "#2_Senior": [[6]]})
             self.assertEqual(harvest.scrub(log=lambda *a: None), (0, 0))
 
 

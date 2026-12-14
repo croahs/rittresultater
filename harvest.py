@@ -54,7 +54,7 @@ RR_SPORTS = {11, 2, 20}  # Cycling, Mountain Bike, Cyclocross
 # raceresult lists that are something else than one race's results
 RR_SKIP_LIST = ("live", "detalj", "sammenlagt", "totalt", "beste", "påmeld", "start", "deltaker", "participant", "series")
 # raceresult columns that hold a rider's class; YEAR holds the year of birth
-RR_CLASS_FIELD = re.compile(r"^(?:AGEGROUP\d?\.NAME(?:SHORT)?|CONTEST\.NAME|ClassTeam)$", re.I)
+RR_CLASS_FIELD = re.compile(r"^(?:AGEGROUP\d?\.NAME(?:SHORT)?|CONTEST\.NAME(?:SHORT)?|ClassTeam)$", re.I)
 
 s = requests.Session()
 s.headers["User-Agent"] = "rittresultater/0.1 (nightly, 8-15 s between requests; peder@holterman.no)"
@@ -151,7 +151,8 @@ def eq_event(event_id):
     """{stage id: {"name", "km", "laps", "rows": [[rider id, name, club, age class, status, ms, group, laps]]}}.
     Anonymised riders (they asked EQ) keep their row with no name or club. A lap race is asked for
     each rider's last lap (round=0): without it EQ Timing gives the first passage of the finish line,
-    one lap's time (see eqtiming._total). Ranking is by laps, then time."""
+    one lap's time (see eqtiming._total). Ranking is by laps, then time.
+    Every rider is in it: lists are stored only through without_youth()."""
     e = _get(f"{EQ_LIVE}/Event/{event_id}")
     out = {}
     for sid, st in (e.get("Etapper") or {}).items():
@@ -174,7 +175,8 @@ def eq_event(event_id):
 
 def rr_event(event_id):
     """{list name: {"fields": [column expressions], "groups": {group: [rows]}}} for every results list.
-    Kept as raceresult gives them (lists differ from race to race); reading them is for later."""
+    Kept as raceresult gives them (lists differ from race to race); reading them is for later.
+    Every rider is in it: lists are stored only through without_youth()."""
     conf = _get(f"https://my.raceresult.com/{event_id}/RRPublish/data/config", page="results", noVisitor=1)
     out = {}
     for l in conf.get("lists") or []:
@@ -186,48 +188,60 @@ def rr_event(event_id):
         groups = r.get("data") or {}
         if isinstance(groups, list):
             groups = {"": groups}
-        # One level of nesting (contest, then class) is common: flatten it to "contest / class".
-        flat = {}
-        for g, v in groups.items():
-            if isinstance(v, dict):
-                for g2, rows in v.items():
-                    flat[f"{g} / {g2}"] = rows
-            else:
-                flat[g] = v
-        out[name] = {"fields": r.get("DataFields") or [], "groups": flat}
+        out[name] = {"fields": r.get("DataFields") or [], "groups": _flat(groups)}
+    return out
+
+
+def _flat(groups, prefix=None):
+    """raceresult groups nest (contest, then class, sometimes a level more): {"contest / class": rows}."""
+    out = {}
+    for g, v in groups.items():
+        g = g if prefix is None else f"{prefix} / {g}"
+        if isinstance(v, dict):
+            out.update(_flat(v, g))
+        else:
+            out[g] = v
     return out
 
 
 def _rr_youth(group, fields, row, year):
     """A raceresult row of a rider under 17: by its group ("#3_M13-14", or "#1_Contest / #2_K15-16"),
-    a class column, or the year of birth."""
+    a class column, an AGE column, or the year of birth (the age turned this year, as classes count it).
+    All raceresult rows on the branch line up with their fields; a row that doesn't is judged by its group."""
     if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in group.split(" / ")):
         return True
-    if not isinstance(row, list) or len(row) != len(fields):  # columns can't be told apart
+    if not isinstance(row, list) or len(row) != len(fields):
         return False
     for f, v in zip(fields, row):
-        if isinstance(f, str) and RR_CLASS_FIELD.match(f) and eqtiming.is_youth(str(v)):
+        f, v = (f if isinstance(f, str) else "").strip("[] "), str(v).strip()
+        if RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v):
             return True
-        if f == "YEAR" and re.fullmatch(r"(?:19|20)\d\d", str(v)) and year - int(v) < 17:
+        if f.upper() == "YEAR" and re.fullmatch(r"(?:19|20)\d\d", v) and year - int(v) < 17:
+            return True
+        if f.upper() == "AGE" and re.fullmatch(r"\d{1,2}", v) and int(v) < 17:
             return True
     return False
 
 
 def without_youth(src, lists, year):
     """One race's lists (eq_event() or rr_event()) without riders under 17. The harvest branch is
-    public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache."""
+    public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache.
+    A row whose class says nothing of age (Trim, an empty class) stays."""
     if src == "eq":
         return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3])]}
                 for sid, st in lists.items()}
-    return {name: {**l, "groups": {g: [r for r in rows if not _rr_youth(g, l["fields"], r, year)]
-                                   for g, rows in l["groups"].items()}}
+    if src != "rr":
+        raise ValueError(f"unknown source: {src}")
+    return {name: {**l, "groups": {g: [] if eqtiming.is_youth(name) or not isinstance(rows, list) else
+                                   [r for r in rows if not _rr_youth(g, l["fields"], r, year)]
+                                   for g, rows in _flat(l["groups"]).items()}}
             for name, l in lists.items()}
 
 
 def _rows(src, lists):
     if src == "eq":
         return sum(len(st["rows"]) for st in lists.values())
-    return sum(len(rows) for l in lists.values() for rows in l["groups"].values())
+    return sum(len(rows) if isinstance(rows, list) else 1 for l in lists.values() for rows in _flat(l["groups"]).values())
 
 
 def scrub(log=print):
@@ -236,13 +250,14 @@ def scrub(log=print):
     files = rows = 0
     for src in ("eq", "rr"):
         top = os.path.join(DIR, src)
-        for year in sorted(os.listdir(top)) if os.path.isdir(top) else ():
-            for name in sorted(os.listdir(os.path.join(top, year))):
+        years = [y for y in os.listdir(top) if y.isdigit() and os.path.isdir(os.path.join(top, y))] if os.path.isdir(top) else []
+        for year in sorted(years):
+            for name in sorted(n for n in os.listdir(os.path.join(top, year)) if n.endswith(".json.gz")):
                 p = os.path.join(top, year, name)
                 old = jsonio.load(p)
                 new = without_youth(src, old, int(year))
                 n = _rows(src, old) - _rows(src, new)
-                if n:
+                if n or new != old:  # a nested rr group flattened is a change too
                     _dump(p, new)
                     files += 1
                     rows += n
