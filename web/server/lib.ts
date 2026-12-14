@@ -38,8 +38,11 @@ function net64(ip: string): string {
   const [head, tail, extra] = ip.toLowerCase().split("::");
   if (extra !== undefined) return ip;
   const left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
-  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  const fill = 8 - left.length - right.length; // "::" stands for at least one group
+  if (tail !== undefined && fill < 1) return ip;
+  const groups = tail === undefined ? left : [...left, ...Array(fill).fill("0"), ...right];
   if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  if (groups.slice(0, 5).every((g) => parseInt(g, 16) === 0) && parseInt(groups[5], 16) === 0xffff) return ip; // IPv4-mapped
   return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
 }
 

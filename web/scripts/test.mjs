@@ -282,6 +282,8 @@ test("visitor: an IPv6 address counts by its /64, so rotating host bits shares o
   // IPv4 and IPv4-mapped addresses, and a missing header, stay as they are.
   assert.equal(of("203.0.113.7"), "203.0.113.7");
   assert.equal(of("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
+  // Hex IPv4-mapped, and malformed addresses (too many groups, a "::" that stands for nothing): as they are, no throw.
+  for (const ip of ["::ffff:cb00:7107", "1:2:3:4:5::6:7:8:9", "1:2:3:4::5:6:7:8", "1::2::3", "2001:db8:a:b:c:d:e"]) assert.equal(of(ip), ip, ip);
   assert.equal(of(null), "unknown");
   assert.equal(of("2001:db8:a:b::1", "clip:"), "clip:" + key);
 });
