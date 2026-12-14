@@ -31,8 +31,20 @@ const initialized = new WeakSet<D1>();
 const PER_IP_HOUR = 10, ALL_HOUR = 200;
 
 export const thisHour = () => Math.floor(Date.now() / 3_600_000);
-/** The visitor's IP, under a prefix so each limit counts on its own ("" for the key checks). */
-export const visitor = (ctx: Ctx, prefix = "") => prefix + (ctx.request.headers.get("cf-connecting-ip") || "unknown");
+/** An IPv6 address by its /64 (one subscriber's LAN or one phone), since the host bits are free to
+ *  rotate; anything with a "." (IPv4, IPv4-mapped) or not a plain IPv6 address stays as it is. */
+function net64(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail, extra] = ip.toLowerCase().split("::");
+  if (extra !== undefined) return ip;
+  const left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
+}
+
+/** The visitor's IP (IPv6 by its /64), under a prefix so each limit counts on its own ("" for the key checks). */
+export const visitor = (ctx: Ctx, prefix = "") => prefix + net64(ctx.request.headers.get("cf-connecting-ip") || "unknown");
 
 /** Count one more hit for `who` this hour in the hits table, and return the new count. */
 export async function hit(db: D1, who: string, hour = thisHour()): Promise<number> {

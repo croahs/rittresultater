@@ -271,6 +271,21 @@ test("power and clip: a new owner's numbers stay hidden from others until approv
   } finally { globalThis.fetch = realFetch; }
 });
 
+test("visitor: an IPv6 address counts by its /64, so rotating host bits shares one limit", async () => {
+  const { visitor } = await load("/server/lib.ts");
+  const of = (ip, prefix) => visitor({ request: new Request("https://example.test/", { headers: ip ? { "cf-connecting-ip": ip } : {} }) }, prefix);
+  const key = of("2001:db8:a:b::1");
+  for (const ip of ["2001:db8:a:b:ffff:ffff:ffff:ffff", "2001:0DB8:000a:000b:1:2:3:4", "2001:db8:a:b:0::9"]) assert.equal(of(ip), key, ip);
+  for (const ip of ["2001:db8:a:c::1", "2001:db8::1", "::1"]) assert.notEqual(of(ip), key, ip);
+  assert.equal(of("2001:db8::1"), of("2001:db8:0:0:5::"));
+  assert.equal(of("::1"), of("::2"));
+  // IPv4 and IPv4-mapped addresses, and a missing header, stay as they are.
+  assert.equal(of("203.0.113.7"), "203.0.113.7");
+  assert.equal(of("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
+  assert.equal(of(null), "unknown");
+  assert.equal(of("2001:db8:a:b::1", "clip:"), "clip:" + key);
+});
+
 let failed = 0;
 try {
   for (const [name, fn] of tests) {
