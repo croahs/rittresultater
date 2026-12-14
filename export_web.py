@@ -105,6 +105,8 @@ def pipeline_profiles(me_id, index):
 
 
 def main():
+    if not os.path.exists(os.path.join(HERE, "rivals.json")):
+        raise SystemExit("rivals.json is missing: run python3 rivals.py first")
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     results = dashboard.rows(os.path.join(HERE, "race_results_auto.csv"))
