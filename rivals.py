@@ -28,6 +28,7 @@ import csv
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -848,7 +849,9 @@ def points_by_name(index):
 def write_all(evs):
     """Static-site data for every rider in the cached lists: races.json, riders/index.json, riders/shard-NN.json."""
     data = os.path.join(HERE, "data")
-    os.makedirs(os.path.join(data, "riders"), exist_ok=True)
+    new_riders = os.path.join(data, "riders.new")  # built beside the old riders/, swapped in at the end
+    shutil.rmtree(new_riders, ignore_errors=True)
+    os.makedirs(new_riders)
     def dump(path, obj):
         with open(os.path.join(data, path), "w", encoding="utf-8") as f:
             f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
@@ -890,12 +893,15 @@ def write_all(evs):
     for entry in index:
         shards[entry["shard"]][entry["id"]] = rider_object(entry, evs, entry["id"] in follow, events_of[entry["id"]])
 
-    riders_dir = os.path.join(data, "riders")
-    for f in os.listdir(riders_dir):  # clear files from earlier layouts
-        os.remove(os.path.join(riders_dir, f))
-    dump(os.path.join("riders", "index.json"), index)
+    dump(os.path.join("riders.new", "index.json"), index)
     for k, v in shards.items():
-        dump(os.path.join("riders", f"shard-{k}.json"), v)
+        dump(os.path.join("riders.new", f"shard-{k}.json"), v)
+    riders_dir, old_riders = os.path.join(data, "riders"), os.path.join(data, "riders.old")
+    shutil.rmtree(old_riders, ignore_errors=True)
+    if os.path.isdir(riders_dir):  # also drops files from earlier layouts
+        os.rename(riders_dir, old_riders)
+    os.rename(new_riders, riders_dir)
+    shutil.rmtree(old_riders, ignore_errors=True)
     return len(index), sum(e["id"] in follow for e in index)
 
 
