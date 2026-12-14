@@ -101,9 +101,10 @@ def races(entry, name):
     """The rider's result (by name) in one registry race, shaped like eqtiming.races()."""
     skip = re.compile(entry["skip_classes"], re.I) if entry.get("skip_classes") else None
     lists = {cls: rows for cls, rows in result_list(entry).items() if not (skip and skip.search(cls))}
-    hit = only_match([(cls, r) for cls, rows in lists.items() for r in rows], name, lambda x: x[1][1])
+    # A namesake who didn't start doesn't make the finisher ambiguous.
+    hit = only_match([(cls, r) for cls, rows in lists.items() for r in rows if r[0] != "DNS"], name, lambda x: x[1][1])
     out = []
-    if hit and hit[1][0] != "DNS":
+    if hit:
         cls, me = hit
         rows = lists[cls]
         started = [r for r in rows if r[0] != "DNS"]

@@ -12,7 +12,8 @@ def row(age_class="", cls=""):
 class TestClassSex(unittest.TestCase):
     def test_men_words(self):
         for text in ("Menn", "Elite Menn", "Senior menn", "Junior menn", "Aktiv menn U-23",
-                     "Aktiv menn 30-39", "Herrer", "Herre Elite", "Herreklasse", "Mann 40"):
+                     "Aktiv menn 30-39", "Herrer", "Herre Elite", "Herreklasse", "Mann 40",
+                     "Menn50-59  Turløypa 54km", "ME"):
             self.assertEqual(rivals.class_sex(row(text)), "M", text)
 
     def test_women_words(self):
@@ -20,7 +21,7 @@ class TestClassSex(unittest.TestCase):
             self.assertEqual(rivals.class_sex(row(text)), "K", text)
 
     def test_women_never_men(self):
-        for text in ("Kvinner", "Damer", "Elite Kvinner"):
+        for text in ("Kvinner", "Damer", "Elite Kvinner", "Mannskap Kvinner"):
             self.assertNotEqual(rivals.class_sex(row(text)), "M", text)
 
     def test_mixed_class_is_unclear(self):

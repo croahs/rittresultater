@@ -280,6 +280,12 @@ class TestSameNameRiders(unittest.TestCase):
             self.assertEqual(raceresult.races(entry, "Ola Nordmann"), [])
             self.assertEqual([r["stage"] for r in raceresult.races(entry, "Kari Hansen")], ["K40"])
 
+    def test_raceresult_dns_namesake_does_not_hide_a_finisher(self):
+        lists = {"M40": [["1", "NORDMANN Ola", "03:00:00"]], "M50": [["DNS", "NORDMANN Ola", ""]]}
+        entry = {"event": 1, "name": "Test 2026", "date": "2026-06-01"}
+        with mock.patch.object(raceresult, "result_list", return_value=lists):
+            self.assertEqual([r["stage"] for r in raceresult.races(entry, "Ola Nordmann")], ["M40"])
+
     def test_eqtiming_duplicate_name_matches_only_by_id(self):
         rows = [[11, "Ola Nordmann", "CK A", "M40-44", "TIME", 3600000, "P1"],
                 [12, "Ola Nordmann", "CK B", "M50-54", "TIME", 3700000, "P1"]]

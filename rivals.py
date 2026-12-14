@@ -54,7 +54,7 @@ OWN_DISTANCE = eqtiming.OWN_DISTANCE  # classes in a list that ride their own di
 SWITCH_LIMIT = 0  # a race moves to its own timer only when none of the followed riders' head-to-heads are lost
 # Women's classes: K 40-44, K30-39, Ke (elite), J 17-19 (jenter; boys are M 17-19 in the same lists), Kvinner, Damer.
 WOMEN = re.compile(r"^(k|j|ke)(\s|\d|$)|kvinne|dame|jente", re.I)
-MEN = re.compile(r"^(m|g)(\s|\d|$)|\b(menn|mann)\b|herre|gutt", re.I)
+MEN = re.compile(r"^(m|g|me)(\s|\d|$)|\b(menn|mann)(?![a-zæøå])|herre|gutt", re.I)  # "Menn50-59", Birken's "ME"
 
 
 def races():
@@ -900,7 +900,12 @@ def write_all(evs):
     shutil.rmtree(old_riders, ignore_errors=True)
     if os.path.isdir(riders_dir):  # also drops files from earlier layouts
         os.rename(riders_dir, old_riders)
-    os.rename(new_riders, riders_dir)
+    try:
+        os.rename(new_riders, riders_dir)
+    except OSError:  # put the old riders/ back rather than leave none
+        if os.path.isdir(old_riders):
+            os.rename(old_riders, riders_dir)
+        raise
     shutil.rmtree(old_riders, ignore_errors=True)
     return len(index), sum(e["id"] in follow for e in index)
 

@@ -116,7 +116,7 @@ Hvordan det virker (`web/functions/api/`, `web/server/lib.ts`, `web/src/saved.ts
 
 - **Utregning:** Nettleseren henter turene fra rytterens intervals.icu-konto og regner ut snittwatt, NP, fart og GPS-sporet (hvert 5. sekund fra start til mål). Det er den samme koden som før. Cloudflare sin gratisplan gir en funksjon for lite CPU-tid til å lese mange ridefiler selv.
 - **Hvem som kan lagre:** Serveren sjekker nøkkelen hos intervals.icu og lagrer bare når navnet på kontoen stemmer med rytterens navn i resultatlistene. Den første kontoen som lagrer for en rytter, eier rytteren. Navnet på en intervals.icu-konto kan hvem som helst endre, så navnesjekken alene stopper ikke noen som vil utgi seg for en annen.
-- **Godkjenning:** Derfor vises ingenting en ny eier lagrer (watt, fart eller sesongklipp) for andre før du har godkjent eieren. Rytteren kan lagre, vise, skjule og slette i mellomtiden, og siden sier at tallene venter på godkjenning. Eiere som fantes da godkjenningen kom, er godkjent fra før. Kjør fra `web/`:
+- **Godkjenning:** Derfor vises ingenting en ny eier lagrer (watt, fart eller sesongklipp) for andre før du har godkjent eieren. Rytteren kan lagre på nytt og slette i mellomtiden, og siden sier at tallene venter på godkjenning (vis og skjul kommer når tallene vises). Eiere som fantes da godkjenningen kom, er godkjent fra før. Kjør fra `web/`:
   ```
   # ventende eiere
   pnpm dlx wrangler d1 execute rittresultater --remote --command "SELECT rider_id, athlete_id, saved_at FROM owner WHERE approved = 0 ORDER BY saved_at"

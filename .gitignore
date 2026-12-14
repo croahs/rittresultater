@@ -5,3 +5,5 @@ cache/intervals/
 cache/harvest/
 *.tmp
 rivals.json
+data/riders.new/
+data/riders.old/

@@ -47,9 +47,9 @@ export async function onRequestGet(ctx: Ctx) {
   const [p, r] = await Promise.all([
     // Only rows saved by the account that owns the rider count, so nothing another account left behind shows.
     env.DB.prepare(`SELECT race_key, np, ap, owner.show_power AS shown
-      FROM power JOIN owner USING (rider_id) WHERE rider_id = ?1 AND power.athlete_id = owner.athlete_id`).bind(rider).all<Row & { shown: number | null }>(),
+      FROM power JOIN owner USING (rider_id) WHERE rider_id = ?1 AND power.athlete_id = owner.athlete_id AND owner.approved = 1`).bind(rider).all<Row & { shown: number | null }>(),
     env.DB.prepare(`SELECT race_key, speed, km, length(pts) > 2 AS gps FROM ride JOIN owner USING (rider_id)
-      WHERE rider_id = ? AND ride.athlete_id = owner.athlete_id`).bind(rider).all<{ race_key: string; speed: number | null; km: number | null; gps: number }>(),
+      WHERE rider_id = ? AND ride.athlete_id = owner.athlete_id AND owner.approved = 1`).bind(rider).all<{ race_key: string; speed: number | null; km: number | null; gps: number }>(),
   ]);
   const clipYears = [...new Set(r.results.filter((x) => x.gps).map((x) => Number(x.race_key.slice(0, 4))))].sort();
   const shown = p.results.filter((x) => x.shown).map(({ race_key, np, ap }) => ({ race_key, np, ap }));
