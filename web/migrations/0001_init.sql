@@ -1,5 +1,5 @@
 -- Initial D1 schema for rittresultater (Cloudflare Pages Functions).
--- Apply with: npx wrangler d1 migrations apply rittresultater --remote
+-- Apply with: pnpm dlx wrangler d1 migrations apply rittresultater --remote
 
 CREATE TABLE IF NOT EXISTS owner (
   rider_id TEXT PRIMARY KEY,

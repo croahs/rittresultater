@@ -19,7 +19,7 @@
 // the only thing that reaches intervals.icu, and it is rate limited per visitor and
 // in total (server/lib.ts), so bots can't use the site to hammer intervals.icu.
 // Nothing here ever fetches Turritt, EQ Timing or other result sites: that stays in
-// the weekly pipeline. Needs a D1 database bound as DB (docs/DEPLOY.md); without it GET answers
+// the scheduled pipeline jobs. Needs a D1 database bound as DB (docs/DEPLOY.md); without it GET answers
 // {enabled: false} and the page falls back to watts that aren't saved.
 //
 // Approval. Matching names is all a key proves, and anyone can rename their intervals.icu account, so

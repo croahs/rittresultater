@@ -103,7 +103,7 @@ Jobben `.github/workflows/update-data.yml` kjører hver mandag klokka 05:00 UTC.
 Uten dette steget kan andre ryttere hente wattene sine i nettleseren, men tallene forsvinner når de lukker siden. Med steget får de et avkrysningsfelt, «Lagre … på siden», som er av som standard. Krysser de av, blir watt, fart og GPS-spor per ritt liggende, og de får sitt eget sesongklipp. Wattene vises bare for andre hvis rytteren også krysser av for «Vis wattene for alle».
 
 1. I Cloudflare-dashbordet: **Storage & Databases → D1 SQL Database → Create**. Kall den `rittresultater`.
-2. Kjør database-migreringen (`web/migrations/0001_init.sql`) mot databasen fra `web/`:
+2. Kjør database-migreringene (`web/migrations/`) mot databasen fra `web/`:
    ```
    pnpm dlx wrangler d1 migrations apply rittresultater --remote
    ```
@@ -115,7 +115,17 @@ Uten dette steget kan andre ryttere hente wattene sine i nettleseren, men tallen
 Hvordan det virker (`web/functions/api/`, `web/server/lib.ts`, `web/src/saved.ts`):
 
 - **Utregning:** Nettleseren henter turene fra rytterens intervals.icu-konto og regner ut snittwatt, NP, fart og GPS-sporet (hvert 5. sekund fra start til mål). Det er den samme koden som før. Cloudflare sin gratisplan gir en funksjon for lite CPU-tid til å lese mange ridefiler selv.
-- **Hvem som kan lagre:** Serveren sjekker nøkkelen hos intervals.icu og lagrer bare når navnet på kontoen stemmer med rytterens navn i resultatlistene. Ingen kan altså legge tall på en annen rytters side.
+- **Hvem som kan lagre:** Serveren sjekker nøkkelen hos intervals.icu og lagrer bare når navnet på kontoen stemmer med rytterens navn i resultatlistene. Den første kontoen som lagrer for en rytter, eier rytteren. Navnet på en intervals.icu-konto kan hvem som helst endre, så navnesjekken alene stopper ikke noen som vil utgi seg for en annen.
+- **Godkjenning:** Derfor vises ingenting en ny eier lagrer (watt, fart eller sesongklipp) for andre før du har godkjent eieren. Rytteren kan lagre, vise, skjule og slette i mellomtiden, og siden sier at tallene venter på godkjenning. Eiere som fantes da godkjenningen kom, er godkjent fra før. Kjør fra `web/`:
+  ```
+  # ventende eiere
+  pnpm dlx wrangler d1 execute rittresultater --remote --command "SELECT rider_id, athlete_id, saved_at FROM owner WHERE approved = 0 ORDER BY saved_at"
+  # godkjenn én (rytterens id står i adressen, #/r/<id>)
+  pnpm dlx wrangler d1 execute rittresultater --remote --command "UPDATE owner SET approved = 1 WHERE rider_id = 'r123'"
+  # nullstill en feil eier og alt den har lagret
+  pnpm dlx wrangler d1 execute rittresultater --remote --command "DELETE FROM power WHERE rider_id = 'r123'; DELETE FROM ride WHERE rider_id = 'r123'; DELETE FROM owner WHERE rider_id = 'r123'"
+  ```
+  Har siden lagt til kolonnen selv før migrering 0002 ble kjørt, feiler migreringen med «duplicate column name: approved». Arbeidet er da gjort; se kommentaren øverst i `web/migrations/0002_owner_approved.sql` for hvordan du merker den som kjørt.
 - **Kontroll av tallene:** Tallene regnes ut i nettleseren, så serveren sammenligner dem med sammendraget intervals.icu har for den samme turen (hele filen). Det krever én ekstra forespørsel. Watt og fart må ligge innenfor et rimelig spenn rundt tallene for hele filen, ellers blir de ikke lagret. Det finnes også bare spor for ritt der kontoen har en tur samme dag. En rytter kan likevel justere sine egne tall litt innenfor spennet, men bare på sin egen side.
 - **Beskyttelse mot roboter:** Bare lagring, vis/skjul og sletting sjekker nøkkelen mot intervals.icu. Det er begrenset til 10 ganger per time per besøkende og 200 per time totalt. GPS-sporene sendes etterpå med en signert tillatelse som varer i 30 minutter, uten nøkkel og uten nye kall til intervals.icu. Siden henter aldri noe fra Turritt, EQ Timing eller andre resultatsider når noen ber om det. Slik henting skjer bare i de planlagte jobbene i GitHub Actions, sakte og med cache. Sesongklipp fra lagrede spor (`/api/clip`) er begrenset til 60 per time per besøkende.
 - **Hva som lagres:** `power` (snittwatt og NP per ritt), `ride` (fart, GPS-distanse og spor per ritt) og `owner` (hvilken intervals.icu-konto som har lagret for rytteren). API-nøkler og hele ridefiler lagres aldri. Rytterne limer inn nøkkelen hver gang de vil synce.
