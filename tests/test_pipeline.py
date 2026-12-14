@@ -183,10 +183,10 @@ class TestHarvestYouth(unittest.TestCase):
             "Utover": {"UID": uid, "NavnFormatert": f"Rider {uid}"}, "Klasse": {"Navn": cls}, "Pulje": {"Navn": "P1"}}}
         replies = [{"Etapper": {"1": {"Navn": "Ritt", "Runder": 0}}},
                    {"Items": [item(1, "M30-34"), item(2, "G13-14"), item(3, "Trim (barn)"), item(4, "K17-19"),
-                              item(5, "M15/16")]}]
+                              item(5, "M15/16"), item(6, "G2010"), item(7, "J2009"), item(8, "M1990")]}]
         with mock.patch.object(harvest, "_get", side_effect=replies):
             got = harvest.without_youth("eq", harvest.eq_event(555), 2026)
-        self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4])
+        self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4, 7, 8])  # J2009 turns 17 in 2026
         self.assertEqual(got["1"]["name"], "Ritt")
 
     def test_rr_lists_drop_under_17_by_group_class_column_or_birth_year(self):

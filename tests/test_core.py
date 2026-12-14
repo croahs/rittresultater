@@ -177,6 +177,15 @@ class TestPiiAndScrapers(unittest.TestCase):
                     "Turklasse f.o.m 16 år", "Etappe 2 minimum 16 år", "Pulje 1 minimum 15 år"):
             self.assertFalse(eqtiming.is_youth(cls), f"expected adult: {cls}")
 
+    def test_eqtiming_is_youth_birth_year_class(self):
+        """A class by year of birth ("G2003") counts by the age turned in the race year; without the
+        year, a boys' or girls' code with a birth year is a kids' class."""
+        for cls, year in (("G2003", 2015), ("J2008", 2020), ("M2005", 2018), ("Gutter 2010", 2024), ("G2003", None)):
+            self.assertTrue(eqtiming.is_youth(cls, year), f"expected youth: {cls} in {year}")
+        for cls, year in (("G2003", 2020), ("M1980", 2020), ("M1980", None), ("Menn 2024", 2024), ("ML2024", 2024),
+                          ("M30-34", 2020), ("K2010", 2010)):
+            self.assertFalse(eqtiming.is_youth(cls, year), f"expected adult: {cls} in {year}")
+
     def test_eqtiming_is_youth_name(self):
         """A raceresult list name is youth by words or a class in one of its "|" parts, never by bare numbers."""
         for name in ("01.1 - Results 30/50|02 - Total Ungdom", "Resultater|U16", "02 - Resultater M15-16",

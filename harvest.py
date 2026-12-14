@@ -210,14 +210,14 @@ def _rr_youth(group, fields, row, year):
     turned this year, as classes count it), else from an AGE column. A birth year from the race year on, or
     an age under 1, is a missing birth date. All raceresult rows on the branch line up with their fields;
     a row that doesn't is judged by its group."""
-    if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in re.split(r" / (?=#\d+_)", group)):
+    if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g), year) for g in re.split(r" / (?=#\d+_)", group)):
         return True
     if not isinstance(row, list) or len(row) != len(fields):
         return False
     born = age = None
     for f, v in zip(fields, row):
         f, v = (f if isinstance(f, str) else "").strip("[] ").upper(), str(v).strip()
-        if RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v):
+        if RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v, year):
             return True
         if f == "YEAR" and born is None and re.fullmatch(r"(?:19|20)\d\d", v) and int(v) < year:
             born = int(v)
@@ -232,7 +232,7 @@ def without_youth(src, lists, year):
     A row whose class says nothing of age (Trim, an empty class) stays. A list named for youth, in words or
     as a youth class ("02 - Total Ungdom", "Resultater|U16"; never by bare numbers), is dropped whole."""
     if src == "eq":
-        return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3])]}
+        return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3], year)]}
                 for sid, st in lists.items()}
     if src != "rr":
         raise ValueError(f"unknown source: {src}")
