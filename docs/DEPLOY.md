@@ -1,12 +1,12 @@
 # Publisering på Cloudflare Pages
 
-Dashbordet er en statisk side (Vite, React og TypeScript) i mappen `web/`. Den leser JSON-filer som ligger i repoet. Det eneste unntaket er lagrede watt fra andre ryttere, som ligger i en liten database (steg 5). Siden virker også uten den. Det trengs ingen API-nøkler ved bygging.
+Dashbordet er en statisk side (Vite, React og TypeScript) i mappen `web/`. Den leser JSON-filer som ligger i repoet. Unntakene er lagrede watt fra andre ryttere og køen for «Hent alle mine ritt», som ligger i en liten database (steg 5 og 6). Siden virker også uten den. Det trengs ingen API-nøkler ved bygging.
 
 ## Slik henger det sammen
 
 - `python3 rivals.py` skriver `data/riders/` (søkeindeks og alle ryttere, i 64 filer) og `data/races.json`.
 - `python3 export_web.py` skriver `data/site/` (din egen profil med watt og poengritt, sesongklipp og `site.json`).
-- `pnpm build` i `web/` kopierer `data/site/` og `data/riders/` inn i siden (`web/scripts/copy-data.mjs`) og bygger til `web/dist/`.
+- `pnpm build` i `web/` kopierer det siden trenger fra `data/` inn i siden (`web/scripts/copy-data.mjs`: `site/`, `riders/`, `races.json`, `summary.json`, `videos.json`, `land/`, og `ids.json` laget fra `aliases.json`) og bygger til `web/dist/`.
 - Byggingen på Cloudflare kjører bare det siste steget. Den gjør ingen nettverkskall mot Turritt eller intervals.icu, og ingenting fra `.env` eller `INTERVALS_API_KEY` havner i siden.
 - `web/public/_headers` følger med i bygget. Den setter sikkerhetshoder og caching. Siden er offentlig og kan indekseres av søkemotorer.
 - Node-versjonen er låst med `web/.nvmrc` (22), og pnpm-versjonen med `packageManager` i `web/package.json`.
@@ -82,7 +82,7 @@ Hvis Zero Trust-registreringen er et hinder, kan en liten Pages Function i `func
 2. Valgfritt: legg til eget domene under **Custom domains** i Pages-prosjektet.
 3. Lenker til dine egne økter i intervals.icu er skjult som standard. Vil du vise dem, sett `"activity_links": True` i `site.json`-linja i `export_web.py`.
 
-Watt for andre ryttere: på Utvikling kan en rytter lime inn sin egen API-nøkkel fra intervals.icu. Nettleseren henter da watt for rittene direkte fra intervals.icu og regner ut NP for selve rittet. Nøkkelen sendes bare til intervals.icu, lagres ikke, og tallene forsvinner når siden lukkes. Ingenting av dette går via Cloudflare.
+Watt for andre ryttere: på Utvikling kan en rytter lime inn sin egen API-nøkkel fra intervals.icu. Nettleseren henter da watt for rittene direkte fra intervals.icu og regner ut NP for selve rittet. Nøkkelen sendes bare til intervals.icu, lagres ikke, og tallene forsvinner når siden lukkes. Ingenting av dette går via Cloudflare, med mindre rytteren velger å lagre (steg 5): da sender siden nøkkelen til `/api/power`, som sjekker den hos intervals.icu uten å lagre den.
 
 Før lansering bør du vite dette:
 - Siden viser andre rytteres navn og innbyrdes oppgjør. Resultatene er offentlige hos Turritt, men sammenstillingen er ny. Kontaktadressen står i `"contact"` i `site.json`-linja i `export_web.py` og vises nederst på siden, slik at folk kan be om retting eller fjerning.
@@ -105,7 +105,7 @@ Uten dette steget kan andre ryttere hente wattene sine i nettleseren, men tallen
 1. I Cloudflare-dashbordet: **Storage & Databases → D1 SQL Database → Create**. Kall den `rittresultater`.
 2. Kjør database-migreringen (`web/migrations/0001_init.sql`) mot databasen fra `web/`:
    ```
-   npx wrangler d1 migrations apply rittresultater --remote
+   pnpm dlx wrangler d1 migrations apply rittresultater --remote
    ```
    (Tabellene opprettes også automatisk som reserveløsning første gang per Worker-instans dersom migreringen ikke er kjørt.)
 3. Gå til Pages-prosjektet og velg **Settings → Bindings → Add → D1 database**. Sett **Variable name** til `DB`, og velg databasen `rittresultater`. Gjør det for både Production og Preview.
@@ -117,7 +117,7 @@ Hvordan det virker (`web/functions/api/`, `web/server/lib.ts`, `web/src/saved.ts
 - **Utregning:** Nettleseren henter turene fra rytterens intervals.icu-konto og regner ut snittwatt, NP, fart og GPS-sporet (hvert 5. sekund fra start til mål). Det er den samme koden som før. Cloudflare sin gratisplan gir en funksjon for lite CPU-tid til å lese mange ridefiler selv.
 - **Hvem som kan lagre:** Serveren sjekker nøkkelen hos intervals.icu og lagrer bare når navnet på kontoen stemmer med rytterens navn i resultatlistene. Ingen kan altså legge tall på en annen rytters side.
 - **Kontroll av tallene:** Tallene regnes ut i nettleseren, så serveren sammenligner dem med sammendraget intervals.icu har for den samme turen (hele filen). Det krever én ekstra forespørsel. Watt og fart må ligge innenfor et rimelig spenn rundt tallene for hele filen, ellers blir de ikke lagret. Det finnes også bare spor for ritt der kontoen har en tur samme dag. En rytter kan likevel justere sine egne tall litt innenfor spennet, men bare på sin egen side.
-- **Beskyttelse mot roboter:** Bare lagring, vis/skjul og sletting sjekker nøkkelen mot intervals.icu. Det er begrenset til 10 ganger per time per besøkende og 200 per time totalt. GPS-sporene sendes etterpå med en signert tillatelse som varer i 30 minutter, uten nøkkel og uten nye kall til intervals.icu. Siden henter aldri noe fra Turritt, EQ Timing eller andre resultatsider når noen ber om det. Slik henting skjer bare i den ukentlige jobben, sakte og med cache.
+- **Beskyttelse mot roboter:** Bare lagring, vis/skjul og sletting sjekker nøkkelen mot intervals.icu. Det er begrenset til 10 ganger per time per besøkende og 200 per time totalt. GPS-sporene sendes etterpå med en signert tillatelse som varer i 30 minutter, uten nøkkel og uten nye kall til intervals.icu. Siden henter aldri noe fra Turritt, EQ Timing eller andre resultatsider når noen ber om det. Slik henting skjer bare i de planlagte jobbene i GitHub Actions, sakte og med cache. Sesongklipp fra lagrede spor (`/api/clip`) er begrenset til 60 per time per besøkende.
 - **Hva som lagres:** `power` (snittwatt og NP per ritt), `ride` (fart, GPS-distanse og spor per ritt) og `owner` (hvilken intervals.icu-konto som har lagret for rytteren). API-nøkler og hele ridefiler lagres aldri. Rytterne limer inn nøkkelen hver gang de vil synce.
 - **Sesongklipp:** `/api/clip?rider=…&year=…` lager klippet fra de lagrede sporene, i samme format som de faste klippfilene.
 - **Vise eller skjule watt:** Hver rytter velger selv. Wattene lagres skjult med mindre rytteren krysser av for «Vis wattene for alle». Under grafen kan rytteren vise eller skjule dem senere med samme nøkkel. Skjulte watt blir liggende lagret, men siden sender dem ikke til andre. Fart og sesongklipp vises uansett.
@@ -135,7 +135,7 @@ Hvordan det virker (`web/functions/api/`, `web/server/lib.ts`, `web/src/saved.ts
 
 Sjekken er av til begge er satt. Da svarer `POST /api/history` med 403 og site-nøkkelen til den som ikke har et godkjent token; siden kjører sjekken (`web/src/turnstile.ts`) og sender på nytt.
 
-Lokalt kan det testes med `npx wrangler pages dev` i `web/` etter `pnpm build`, med en `wrangler.toml` som peker `DB` til en lokal D1. Den fila skal ikke committes, for bindingen settes i dashbordet.
+Lokalt kan det testes med `pnpm dlx wrangler pages dev` i `web/` etter `pnpm build`, med en `wrangler.toml` som peker `DB` til en lokal D1. Den fila skal ikke committes, for bindingen settes i dashbordet.
 
 ## 6. «Hent alle mine ritt» (valgfritt, cirka 5 minutter)
 
