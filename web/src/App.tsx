@@ -199,7 +199,7 @@ export default function App() {
           <footer className="site">
             <span>Plassering: DNF telles med i feltet. Watt og fart gjelder bare selve rittet.</span>
             <span>Resultater fra <Sources />. Watt fra <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a>.</span>
-            {site?.contact && <span>Feil i dataene, eller vil du ikke være med? Skriv til <a href={`mailto:${site.contact}`}>{site.contact}</a>.</span>}
+            {site?.contact && <span>Feil i dataene, eller vil du ikke være med? Skriv til <a href={site.contact} target="_blank" rel="noopener">{site.contact}</a>.</span>}
           </footer>
         </main>
       </div>
