@@ -23,10 +23,13 @@ again every night, for new and late-published races.
 
   python3 harvest.py [minutes]     read calendars, then fetch lists until the time is up (default 330)
   python3 harvest.py status        what is in the calendar and what is fetched
+  python3 harvest.py scrub         take riders under 17 out of the lists already stored (after the
+                                   rule in eqtiming.is_youth changes); prints what it changed
 """
 import datetime
 import os
 import random
+import re
 import sys
 import time
 
@@ -50,6 +53,8 @@ RR_NORWAY = 578
 RR_SPORTS = {11, 2, 20}  # Cycling, Mountain Bike, Cyclocross
 # raceresult lists that are something else than one race's results
 RR_SKIP_LIST = ("live", "detalj", "sammenlagt", "totalt", "beste", "påmeld", "start", "deltaker", "participant", "series")
+# raceresult columns that hold a rider's class; YEAR holds the year of birth
+RR_CLASS_FIELD = re.compile(r"^(?:AGEGROUP\d?\.NAME(?:SHORT)?|CONTEST\.NAME|ClassTeam)$", re.I)
 
 s = requests.Session()
 s.headers["User-Agent"] = "rittresultater/0.1 (nightly, 8-15 s between requests; peder@holterman.no)"
@@ -144,8 +149,7 @@ def lists(key, date):
 
 def eq_event(event_id):
     """{stage id: {"name", "km", "laps", "rows": [[rider id, name, club, age class, status, ms, group, laps]]}}.
-    Anonymised riders (they asked EQ) keep their row with no name or club; riders in youth classes
-    (under 17, eqtiming.is_youth) are left out, as in eqtiming's own cache. A lap race is asked for
+    Anonymised riders (they asked EQ) keep their row with no name or club. A lap race is asked for
     each rider's last lap (round=0): without it EQ Timing gives the first passage of the finish line,
     one lap's time (see eqtiming._total). Ranking is by laps, then time."""
     e = _get(f"{EQ_LIVE}/Event/{event_id}")
@@ -157,8 +161,6 @@ def eq_event(event_id):
         rows = []
         for i in items:
             d = i["Deltaker"]
-            if eqtiming.is_youth((d.get("Klasse") or {}).get("Navn")):  # under 17: never stored (eqtiming owns the rule)
-                continue
             anon = d.get("Anonym")
             club = (d.get("Klubbnavn") or d.get("KlubbTeamFormatert") or (d.get("Klubb") or {}).get("Navn")
                     or ((d.get("Utover") or {}).get("Klubb") or {}).get("Navn") or "").strip()
@@ -196,6 +198,58 @@ def rr_event(event_id):
     return out
 
 
+def _rr_youth(group, fields, row, year):
+    """A raceresult row of a rider under 17: by its group ("#3_M13-14", or "#1_Contest / #2_K15-16"),
+    a class column, or the year of birth."""
+    if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in group.split(" / ")):
+        return True
+    if not isinstance(row, list) or len(row) != len(fields):  # columns can't be told apart
+        return False
+    for f, v in zip(fields, row):
+        if isinstance(f, str) and RR_CLASS_FIELD.match(f) and eqtiming.is_youth(str(v)):
+            return True
+        if f == "YEAR" and re.fullmatch(r"(?:19|20)\d\d", str(v)) and year - int(v) < 17:
+            return True
+    return False
+
+
+def without_youth(src, lists, year):
+    """One race's lists (eq_event() or rr_event()) without riders under 17. The harvest branch is
+    public, so nothing is stored with them; eqtiming.is_youth owns the rule, as for eqtiming's cache."""
+    if src == "eq":
+        return {sid: {**st, "rows": [r for r in st["rows"] if not eqtiming.is_youth(r[3])]}
+                for sid, st in lists.items()}
+    return {name: {**l, "groups": {g: [r for r in rows if not _rr_youth(g, l["fields"], r, year)]
+                                   for g, rows in l["groups"].items()}}
+            for name, l in lists.items()}
+
+
+def _rows(src, lists):
+    if src == "eq":
+        return sum(len(st["rows"]) for st in lists.values())
+    return sum(len(rows) for l in lists.values() for rows in l["groups"].values())
+
+
+def scrub(log=print):
+    """Take riders under 17 out of every stored list (after a change to eqtiming.is_youth).
+    A race stays fetched even when no rows are left, so it isn't fetched again."""
+    files = rows = 0
+    for src in ("eq", "rr"):
+        top = os.path.join(DIR, src)
+        for year in sorted(os.listdir(top)) if os.path.isdir(top) else ():
+            for name in sorted(os.listdir(os.path.join(top, year))):
+                p = os.path.join(top, year, name)
+                old = jsonio.load(p)
+                new = without_youth(src, old, int(year))
+                n = _rows(src, old) - _rows(src, new)
+                if n:
+                    _dump(p, new)
+                    files += 1
+                    rows += n
+    log(f"scrub: {rows} rows of riders under 17 taken out of {files} race files")
+    return files, rows
+
+
 def fetch_lists(minutes, log=print):
     """Fetch the lists of calendar races not fetched yet, oldest first, until the time is up.
     A race whose lists can't be read, or come back empty, is marked and tried again after 30 days.
@@ -227,7 +281,7 @@ def fetch_lists(minutes, log=print):
             log(f"{key} {cal['events'][key]['name']}: no results yet")
             cal["events"][key]["failed"] = today.isoformat()
             continue
-        _dump(path(key, date), got)
+        _dump(path(key, date), without_youth(src, got, int(date[:4])))
         cal["events"][key]["fetched"] = today.isoformat()
         cal["events"][key].pop("failed", None)
         done += 1
@@ -253,6 +307,8 @@ def status():
 if __name__ == "__main__":
     if sys.argv[1:] == ["status"]:
         status()
+    elif sys.argv[1:] == ["scrub"]:
+        scrub()
     else:
         try:
             read_calendars()

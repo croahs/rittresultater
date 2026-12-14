@@ -176,15 +176,44 @@ class TestSskCupYears(unittest.TestCase):
 
 
 class TestHarvestYouth(unittest.TestCase):
-    def test_eq_event_drops_under_17_like_eqtiming(self):
-        """The harvest branch is public: youth rows are dropped as eqtiming._total does."""
+    """The harvest branch is public: rows of riders under 17 are never stored (eqtiming.is_youth)."""
+
+    def test_eq_lists_drop_under_17_like_eqtiming(self):
         item = lambda uid, cls: {"StatusTekst": "TIME", "AkkumulertTid": 3600000, "Deltaker": {
             "Utover": {"UID": uid, "NavnFormatert": f"Rider {uid}"}, "Klasse": {"Navn": cls}, "Pulje": {"Navn": "P1"}}}
         replies = [{"Etapper": {"1": {"Navn": "Ritt", "Runder": 0}}},
-                   {"Items": [item(1, "M30-34"), item(2, "G13-14"), item(3, "Trim (barn)"), item(4, "K17-19")]}]
+                   {"Items": [item(1, "M30-34"), item(2, "G13-14"), item(3, "Trim (barn)"), item(4, "K17-19"),
+                              item(5, "M15/16")]}]
         with mock.patch.object(harvest, "_get", side_effect=replies):
-            got = harvest.eq_event(555)
+            got = harvest.without_youth("eq", harvest.eq_event(555), 2026)
         self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4])
+        self.assertEqual(got["1"]["name"], "Ritt")
+
+    def test_rr_lists_drop_under_17_by_group_class_column_or_birth_year(self):
+        fields = ["BIB", "DisplayName", "AGEGROUP.NAMESHORT", "YEAR"]
+        lists = {"Resultater": {"fields": fields, "groups": {
+            "#1_Tempo 10 km / #9_M15-16": [[1, "A", "M15-16", "2010"]],
+            "#1_Tempo 10 km / #2_Menn Senior": [[2, "B", "M Senior", "1990"], [3, "C", "M13-14", ""],
+                                                [4, "D", "", "2012"], [5, "E", "", "2009"], [6, "F"]]}}}
+        got = harvest.without_youth("rr", lists, 2026)["Resultater"]
+        self.assertEqual(got["fields"], fields)
+        self.assertEqual(got["groups"]["#1_Tempo 10 km / #9_M15-16"], [])
+        # 2009 is 17 in 2026; a row whose columns don't line up is judged by its group only
+        self.assertEqual([r[0] for r in got["groups"]["#1_Tempo 10 km / #2_Menn Senior"]], [2, 5, 6])
+
+    def test_fetch_and_scrub_store_no_youth(self):
+        rows = lambda: [[1, "A", "C", "M40-44", "TIME", 1, "P", 1], [2, "B", "C", "Rekrutt 8-9", "TIME", 1, "P", 1]]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(harvest, "DIR", d), \
+                mock.patch.object(harvest, "CALENDAR", os.path.join(d, "calendar.json")):
+            jsonio.dump(harvest.CALENDAR, {"years": {}, "events": {"eq:7": {"name": "R", "date": "2020-05-01"}}})
+            with mock.patch.object(harvest, "eq_event", return_value={"1": {"name": "", "km": None, "laps": 0, "rows": rows()}}):
+                harvest.fetch_lists(1, log=lambda *a: None)
+            self.assertEqual([r[0] for r in harvest.lists("eq:7", "2020-05-01")["1"]["rows"]], [1])
+            old = os.path.join(d, "eq", "2019", "8.json.gz")
+            harvest._dump(old, {"1": {"name": "", "km": None, "laps": 0, "rows": rows()}})
+            self.assertEqual(harvest.scrub(log=lambda *a: None), (1, 1))
+            self.assertEqual([r[0] for r in jsonio.load(old)["1"]["rows"]], [1])
+            self.assertEqual(harvest.scrub(log=lambda *a: None), (0, 0))
 
 
 class TestSameNameRiders(unittest.TestCase):
