@@ -46,7 +46,7 @@ function checkSpeed(r: In, acts: ActivitySummary[]): number | null {
 }
 function checkKm(r: In, acts: ActivitySummary[]): number | null {
   const km = num(r.km);
-  return km != null && acts.some((a) => km * 1000 <= (a.distance || 0) * 1.02) ? km : null;
+  return km != null && km > 0 && acts.some((a) => km * 1000 <= (a.distance || 0) * 1.02) ? km : null;
 }
 
 export async function onRequestGet(ctx: Ctx) {

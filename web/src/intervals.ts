@@ -61,7 +61,9 @@ async function eachLimited<T>(items: T[], n: number, work: (x: T) => Promise<voi
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
 }
 
-/** Loose name match ("Pedår" vs "Peder", middle names): first and last name, case and accents ignored. */
+/** Loose name match: the same last name, and the same first name or another name both share (a middle name).
+ *  Case, accents, ø/æ and hyphens are ignored. Spelling variants are not: "Pedår Solland" and "Peder Solland"
+ *  don't match; "Pedår Holterman Solland" and "Peder Holterman Solland" do, through the shared middle name. */
 export function sameName(a: string, b: string): boolean {
   const f = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae").split(/[\s-]+/).filter(Boolean);
   const x = f(a), y = f(b);
