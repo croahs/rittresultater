@@ -10459,11 +10459,11 @@
    "behind_pct": 11.0,
    "distance_km": 18.1,
    "stage_km": null,
-   "elevation_m": 77,
-   "climb_per_km": 4.25,
-   "speed_kmh": 12.8,
-   "avg_power": 146,
-   "np": 183,
+   "elevation_m": 89,
+   "climb_per_km": 4.92,
+   "speed_kmh": 17.3,
+   "avg_power": 94,
+   "np": 149,
    "age_class": null,
    "age_place": null,
    "age_n": null,
@@ -10478,7 +10478,7 @@
     "turritt": "https://turritt.com/index.php?Turritt=3328&page=resultat&current=2&su=2",
     "eqtiming": null,
     "raceresult": null,
-    "intervals": "https://intervals.icu/activities/i198267844"
+    "intervals": "https://intervals.icu/activities/i198267799"
    }
   }
  ],
