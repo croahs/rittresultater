@@ -57,7 +57,7 @@ RR_SKIP_LIST = ("live", "detalj", "sammenlagt", "totalt", "beste", "påmeld", "s
 RR_CLASS_FIELD = re.compile(r"^(?:AGEGROUP\d?\.NAME(?:SHORT)?|CONTEST\.NAME(?:SHORT)?|ClassTeam)$", re.I)
 
 s = requests.Session()
-s.headers["User-Agent"] = "rittresultater/0.1 (nightly, 8-15 s between requests; peder@holterman.no)"
+s.headers["User-Agent"] = "rittresultater/0.1 (nightly, 8-15 s between requests; https://github.com/croahs/rittresultater)"
 _last = 0.0
 
 
