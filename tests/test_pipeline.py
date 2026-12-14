@@ -219,15 +219,17 @@ class TestHarvestYouth(unittest.TestCase):
         its words, since its numbers are menu numbers, dates and cup rounds."""
         lists = {"Results": {"fields": ["BIB", "YEAR", "AGE"], "groups": {
                      "#1_Ritt / #2_Menn": [[1, "2009", "16"], [2, "", "0"], [3, "2026", ""], [4, "", "15"],
-                                           [5, "2012", "30"], [6, "2027", ""]],
+                                           [5, "2012", "30"], [6, "2027", ""], [10, "2026", "15"]],
                      "#1_Jenter / Kvinner": [[7, "1990", ""]], "#1_Ritt / #3_Gutter": [[8, "1990", ""]]}},
-                 "01-02 Resultater": {"fields": ["BIB"], "groups": {"#1_Senior": [[9]]}}}
+                 "01-02 Resultater": {"fields": ["BIB"], "groups": {"#1_Senior": [[9]]}},
+                 "Twice": {"fields": ["BIB", "[YEAR]", "YEAR"], "groups": {"#1_Menn": [[11, "2012", ""]]}}}
         got = harvest.without_youth("rr", lists, 2026)
         groups = got["Results"]["groups"]
         self.assertEqual([r[0] for r in groups["#1_Ritt / #2_Menn"]], [1, 2, 3, 6])
         self.assertEqual(groups["#1_Jenter / Kvinner"], [[7, "1990", ""]])
         self.assertEqual(groups["#1_Ritt / #3_Gutter"], [])
         self.assertEqual(got["01-02 Resultater"]["groups"], {"#1_Senior": [[9]]})
+        self.assertEqual(got["Twice"]["groups"], {"#1_Menn": []})  # a repeated column doesn't hide the first
 
     def test_rr_event_flattens_every_level(self):
         replies = [{"lists": [{"Name": "Resultater", "Contest": "0"}], "server": "s", "key": "k"},

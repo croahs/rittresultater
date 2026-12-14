@@ -207,19 +207,23 @@ def _flat(groups, prefix=None):
 def _rr_youth(group, fields, row, year):
     """A raceresult row of a rider under 17: by its group ("#3_M13-14", or "#1_Contest / #2_K15-16"; a " / "
     inside one group's name is not a level), a class column, or the age: from the year of birth (the age
-    turned this year, as classes count it), else from an AGE column. An age under 1 is a missing birth date.
-    All raceresult rows on the branch line up with their fields; a row that doesn't is judged by its group."""
+    turned this year, as classes count it), else from an AGE column. A birth year from the race year on, or
+    an age under 1, is a missing birth date. All raceresult rows on the branch line up with their fields;
+    a row that doesn't is judged by its group."""
     if any(eqtiming.is_youth(re.sub(r"^#\d+_", "", g)) for g in re.split(r" / (?=#\d+_)", group)):
         return True
     if not isinstance(row, list) or len(row) != len(fields):
         return False
-    cols = {(f if isinstance(f, str) else "").strip("[] ").upper(): str(v).strip() for f, v in zip(fields, row)}
-    if any(RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v) for f, v in cols.items()):
-        return True
-    born, age = cols.get("YEAR", ""), cols.get("AGE", "")
-    if re.fullmatch(r"(?:19|20)\d\d", born):
-        return 0 < year - int(born) < 17
-    return bool(re.fullmatch(r"\d{1,2}", age)) and 0 < int(age) < 17
+    born = age = None
+    for f, v in zip(fields, row):
+        f, v = (f if isinstance(f, str) else "").strip("[] ").upper(), str(v).strip()
+        if RR_CLASS_FIELD.match(f) and eqtiming.is_youth(v):
+            return True
+        if f == "YEAR" and born is None and re.fullmatch(r"(?:19|20)\d\d", v) and int(v) < year:
+            born = int(v)
+        if f == "AGE" and age is None and re.fullmatch(r"\d{1,2}", v) and int(v) > 0:
+            age = int(v)
+    return year - born < 17 if born is not None else age is not None and age < 17
 
 
 def without_youth(src, lists, year):

@@ -153,7 +153,9 @@ class TestPiiAndScrapers(unittest.TestCase):
                     "1.-3. Klasse", "4. - 6. kl", "G", "J", "Gutter", "10 år", "15/16 år", "Gutter10",
                     "Gutter15/16", "GJ10", "Tempo-15-16", "Gut 10", "Mann 10", "Herre 10", "Dame 10", "M6",
                     # from the review of 2f07fb2
-                    "G/J", "Gutter/Jenter", "Gutter og jenter", "M 1-5", "M3-5"):
+                    "G/J", "Gutter/Jenter", "Gutter og jenter", "M 1-5", "M3-5",
+                    # from the review of 1f6716e
+                    "Tempo 20 min 10 år", "Alderskategori 13-14"):
             self.assertTrue(eqtiming.is_youth(cls), f"expected youth: {cls}")
         for cls in ("M17+", "K17-19", "M 17-19", "M20-24", "K30-39", "M Senior", "K Junior", "Trim kl. 10.00",
                     "U23", "M Junior elite", "Trim 14+", "Menn Mosjon 16 år +", "Herrer 16 år og eldre, 2 runder",
@@ -168,8 +170,18 @@ class TestPiiAndScrapers(unittest.TestCase):
                     # from the review of 2f07fb2
                     "14-15 august", "14-15. mai", "Menn 10. mai", "1-2 desember", "Turklasse fra og med 16 år",
                     "f.o.m. 16 år", "Min. 16 år", "Aldersgrense 16 år", "Pulje-1-4", "Etappe-1-3",
-                    "Startnr: 1-20", "Kategori 1-3", "Jenter/Kvinner", "Menn / Gutter"):
+                    "Startnr: 1-20", "Kategori 1-3", "Jenter/Kvinner", "Menn / Gutter", "Aldersgrense: 16 år", "Min: 16 år"):
             self.assertFalse(eqtiming.is_youth(cls), f"expected adult: {cls}")
+
+    def test_eqtiming_is_youth_name(self):
+        """A raceresult list name is youth by words or a class in one of its "|" parts, never by bare numbers."""
+        for name in ("01.1 - Results 30/50|02 - Total Ungdom", "Resultater|U16", "02 - Resultater M15-16",
+                     "Resultater|Gutter 13-14", "Resultater|Gutter", "Resultater|M10"):
+            self.assertTrue(eqtiming.is_youth_name(name), f"expected youth: {name}")
+        for name in ("01-02 Resultater", "Online|1 Cup 1", "Online|Ritt 4 12.9. online", "Online|RITT4 2025",
+                     "RESULTATLISTE 2025|Resultatliste", "2 - Results|6 Cup 6", "Result Book|09 - Communiqué",
+                     "Resultater|M Senior", "Resultater|K30-39"):
+            self.assertFalse(eqtiming.is_youth_name(name), f"expected not youth: {name}")
 
     def test_eqtiming_total_drops_dns_and_youth(self):
         fake_items = [

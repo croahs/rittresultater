@@ -55,14 +55,14 @@ _SEP = r"\s*(?:[-–/´'’]|til)\s*"
 _CLASS = (r"(?:\b(?:[mkgj]|mk|gj|jg|m/k|k/m|g/j|j/g)\s?-?\s?"
           r"|\b(?:menn|mann|kvinner?|damer?|herrer?|gutter|gutt|gut|gutar|jenter?|boys|girls|åpen|aktiv)\s*)")
 _RANGE = re.compile(r"(?<![\d.,:/])(?<!\d[-–])(\d{1,2})\s*(?:[-–]|til)\s*(\d{1,2})" + _NOT_AGE, re.I)  # "13-16"
-_RANGE_NOT_AGE = re.compile(r"(?:pulje|startnr\.?|nr\.?|kl\.?|etappe|stage|heat|lag|seedet|gruppe|kat(?:egori)?\.?|"
-                            r"cat\.?)(?:\s*[:\-–])?\s*$", re.I)  # what a bare range after these counts: "Pulje 1-4", "kl. 10-12"
+_RANGE_NOT_AGE = re.compile(r"(?:pulje|startnr\.?|nr\.?|kl\.?|etappe|stage|heat|lag|seedet|gruppe|\bkat(?:egori)?\.?|"
+                            r"\bcat\.?)(?:\s*[:\-–])?\s*$", re.I)  # what a bare range after these counts: "Pulje 1-4", "kl. 10-12"
 _CLASS_RANGE = re.compile(_CLASS + r"(\d{1,2})" + _SEP + r"(\d{1,2})" + _NOT_AGE, re.I)  # "M15/16", "Menn 11-12"
 _CLASS_AGE = re.compile(_CLASS + r"(\d{1,2})" + _NOT_AGE + _OPEN + r"(?!" + _SEP + r"\d)", re.I)  # "M10", "K 9"
 _YEARS = re.compile(r"(?<![\d.,:])(\d{1,2})\s*år(?!s)(?!\s*\+)(?!\s*(?:og|eller)\s+(?:eldre|over|oppover|opp\b))",
                     re.I)  # "10 år", "15/16 år" (not "fra 16 år", "13 år +")
-_FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|\bmin(?:imum)?\.?|\baldersgrense)\s*$",
-                   re.I)  # an age in years after these is a lower limit: "fra og med 16 år", "Min. 16 år"
+_FROM = re.compile(r"(?:\bfra(?:\s+og\s+med)?|\bf\.?\s?o\.?\s?m\.?|(?<!\d)(?<!\d\s)\bmin(?:imum)?\.?|\baldersgrense)"
+                   r"(?:\s*[:\-–])?\s*$", re.I)  # a lower limit before an age in years: "fra og med 16 år", "Min: 16 år"
 
 
 def is_youth(age_class):
@@ -73,20 +73,26 @@ def is_youth(age_class):
     s = (age_class or "").strip()
     if not s:
         return False
-    if _KIDS.search(s) or any(int(n) <= 18 for n in _UNDER.findall(s)):
+    if _named_youth(s):
         return True
     ranges = [m.groups() for m in _RANGE.finditer(s) if not _RANGE_NOT_AGE.search(s[:m.start()])]
-    if any(int(lo) < 17 and int(lo) <= int(hi) < 30 for lo, hi in ranges + _CLASS_RANGE.findall(s)):
+    if any(int(lo) < 17 and int(lo) <= int(hi) < 30 for lo, hi in ranges):
         return True
-    if any(int(m.group(1)) < 17 and not _FROM.search(s[:m.start()]) for m in _YEARS.finditer(s)):
-        return True
-    return any(6 <= int(n) < 17 for n in _CLASS_AGE.findall(s))
+    return any(int(m.group(1)) < 17 and not _FROM.search(s[:m.start()]) for m in _YEARS.finditer(s))
 
 
 def is_youth_name(name):
-    """True when a name says youth in words (Ungdom, barn, rekrutt, a school year) whatever numbers it
-    holds: for raceresult list names, whose numbers are menu numbers, dates and rounds, not ages."""
-    return bool(_KIDS.search((name or "").strip()))
+    """True when a raceresult list name says youth in one of its "|" parts: in words (Ungdom, barn,
+    Gutter) or as a class (U16, M15-16, M10). Bare numbers in a list name are menu numbers, dates and
+    rounds, not ages, so bare ranges and years don't count."""
+    return any(_named_youth(p.strip()) for p in (name or "").split("|"))
+
+
+def _named_youth(s):
+    """A kids' word, U16/under 13, or an age or range after a class letter or word ("M15-16", "M10")."""
+    return bool(_KIDS.search(s)) or any(int(n) <= 18 for n in _UNDER.findall(s)) \
+        or any(int(lo) < 17 and int(lo) <= int(hi) < 30 for lo, hi in _CLASS_RANGE.findall(s)) \
+        or any(6 <= int(n) < 17 for n in _CLASS_AGE.findall(s))
 # Points races: everyone who scores gets the race's time, so the time says nothing about the
 # placing. They are read as points races (kermesse()), not as timed races (races()).
 POINTS_RACE = re.compile(r"kermesse", re.I)
