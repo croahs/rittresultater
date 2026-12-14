@@ -177,8 +177,7 @@ def main():
     d1("UPDATE fetch_requests SET status = 'queued' WHERE status = 'running'")
     with open(update.RIDERS_FILE, encoding="utf-8") as f:
         conf = json.load(f)
-    aliases = riderids.load()
-    by_tt = {a["turritt"]: k for k, a in aliases.items() if a.get("turritt")}
+    by_tt = riderids.by_turritt()
     known = {r["id"] for r in conf["riders"]} | {r["rid"] for r in conf["riders"] if r.get("rid")}
     known |= {by_tt[r["turritt_id"]] for r in conf["riders"] if r.get("turritt_id") in by_tt}
     known_eq = {str(r["eq_id"]) for r in conf["riders"] if r.get("eq_id")}
@@ -187,8 +186,7 @@ def main():
               "WHERE status = 'queued' ORDER BY id LIMIT ?", MAX_PER_RUN)
     built, done = [], []
     for req in todo:
-        aliases = riderids.load()
-        by_tt = {a["turritt"]: k for k, a in aliases.items() if a.get("turritt")}
+        aliases, by_tt = riderids.load(), riderids.by_turritt()
         eqtiming.list_budget = MAX_LISTS  # new result lists one request may fetch, all steps together
         kind = req.get("kind") or "rider"
         name = str(req.get("name") or "").strip()[:100]

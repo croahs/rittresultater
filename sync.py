@@ -1,20 +1,14 @@
-"""Prototype: rebuild Pedår's race results sheet from raw inputs.
+"""The sheet's shared pieces, used by build.py for every rider.
 
 Raw inputs per race (what a results site gives you):
   race, date, type, time, class placement/participants, overall placement/participants,
-  class winner time, distance, elevation, notes
-Power (avg, NP) comes from the matching intervals.icu activity.
-Everything else in the sheet is derived.
-
-Usage:
-  INTERVALS_API_KEY=... python3 sync.py race_results_original.csv out.csv
-  python3 sync.py race_results_original.csv out.csv --offline   # recompute only
+  class winner time, distance, elevation
+Power (avg, NP) comes from the matching intervals.icu activity (match, race_window).
+Everything else in the sheet is derived (derive).
 """
-import csv
 import json
 import os
-import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 import requests
@@ -165,35 +159,3 @@ def match(race, activities):
         note.append("file longer than race, power includes warm-up")
     return best, "; ".join(note)
 
-
-def run(src, dst, api_key=None):
-    with open(src, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if r.get("Time")]
-    acts = []
-    if api_key:
-        dates = [parse_date(r["Date"]) for r in rows]
-        acts = Intervals(api_key).activities(min(dates), max(dates) + timedelta(days=1))
-    for r in rows:
-        derive(r)
-        if acts:
-            a, note = match(r, acts)
-            r["Match note"] = note
-            if a:
-                r["intervals.icu activity"] = f"https://intervals.icu/activities/{a['id']}"
-                if a.get("average_speed"):
-                    r["Average speed (km/h)"] = f"{a['average_speed'] * 3.6:.1f}"
-                if a.get("icu_average_watts"):
-                    r["Average Power"] = str(round(a["icu_average_watts"]))
-                if a.get("icu_weighted_avg_watts"):
-                    r["Normalized Power"] = str(round(a["icu_weighted_avg_watts"]))
-    with open(dst, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=COLS, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    return rows
-
-
-if __name__ == "__main__":
-    offline = "--offline" in sys.argv
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    run(args[0], args[1], None if offline else os.environ.get("INTERVALS_API_KEY"))

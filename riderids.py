@@ -49,7 +49,7 @@ def load():
 
 
 def by_turritt():
-    """{TurrittID: our id}, for moving the site's ids and URLs off TurrittIDs."""
+    """{TurrittID: our id}."""
     return {a["turritt"]: rid for rid, a in load().items() if a.get("turritt")}
 
 

@@ -14,7 +14,6 @@ Run through update.py for every rider in riders.json with an "ssk_cup" entry
 Riders without an intervals.icu key get placing and points from the lists alone.
 The lap window per ride is cached in cache/metrics.json like the other races.
 """
-import csv
 import datetime
 import json
 import os
@@ -268,9 +267,3 @@ def main(rider, icu, log=print):
     build.save_metrics()
     return out
 
-
-def write_csv(rows, dst):
-    with open(dst, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
