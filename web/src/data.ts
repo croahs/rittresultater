@@ -59,6 +59,7 @@ export interface Athlete {
   livePower?: boolean; // watt fetched in this browser from intervals.icu
   savedPower?: boolean; // watts come from the site's database (the rider saved them), not the static files
   savedHidden?: boolean; // the rider saved watts but keeps them hidden
+  savedPending?: boolean; // the rider saved numbers that show for others once the site owner approves the account
   savedClipYears?: number[]; // season clips built from GPS tracks the rider saved (api/clip), not static files
   channel?: string;    // the rider's own video channel (data/videos.json)
   results: Result[]; points: PointsRace[];
@@ -265,13 +266,13 @@ export function withPower(a: Athlete, p: Map<string, { np: number; ap: number }>
 }
 
 /** Numbers the rider saved on the site: watts, GPS speed and the years that have a season clip. */
-export function withSaved(a: Athlete, s: { power: Map<string, { np: number; ap: number }>; speed: Map<string, number>; clipYears: number[]; hidden?: boolean }): Athlete {
+export function withSaved(a: Athlete, s: { power: Map<string, { np: number; ap: number }>; speed: Map<string, number>; clipYears: number[]; hidden?: boolean; pending?: boolean }): Athlete {
   const b = s.power.size ? withPower(a, s.power, true) : a;
   const extra = s.clipYears.filter((y) => !a.clips.includes(y));
   return {
     ...b,
     results: b.results.map((r) => { const v = s.speed.get(raceKey(r)); return v != null ? { ...r, speed: v } : r; }),
-    clips: [...a.clips, ...extra].sort(), savedClipYears: extra, savedHidden: !!s.hidden,
+    clips: [...a.clips, ...extra].sort(), savedClipYears: extra, savedHidden: !!s.hidden, savedPending: !!s.pending,
   };
 }
 
