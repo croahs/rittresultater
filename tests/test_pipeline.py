@@ -12,6 +12,7 @@ import requests
 import build
 import eqtiming
 import fetch_queue
+import harvest
 import jsonio
 import riderids
 import sskcup
@@ -170,6 +171,18 @@ class TestSskCupYears(unittest.TestCase):
         self.assertEqual(update.points_json({"id": "t"}, row)["race_id"], "raceresult:391696:cup2")
         self.assertEqual(sskcup.round_date(2026, 2), ("2026-05-20", True))
         self.assertEqual(sskcup.round_date(2025, 1), ("2025-04-23", True))
+
+
+class TestHarvestYouth(unittest.TestCase):
+    def test_eq_event_drops_under_17_like_eqtiming(self):
+        """The harvest branch is public: youth rows are dropped as eqtiming._total does."""
+        item = lambda uid, cls: {"StatusTekst": "TIME", "AkkumulertTid": 3600000, "Deltaker": {
+            "Utover": {"UID": uid, "NavnFormatert": f"Rider {uid}"}, "Klasse": {"Navn": cls}, "Pulje": {"Navn": "P1"}}}
+        replies = [{"Etapper": {"1": {"Navn": "Ritt", "Runder": 0}}},
+                   {"Items": [item(1, "M30-34"), item(2, "G13-14"), item(3, "Trim (barn)"), item(4, "K17-19")]}]
+        with mock.patch.object(harvest, "_get", side_effect=replies):
+            got = harvest.eq_event(555)
+        self.assertEqual([r[0] for r in got["1"]["rows"]], [1, 4])
 
 
 if __name__ == "__main__":

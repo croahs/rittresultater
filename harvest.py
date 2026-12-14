@@ -32,6 +32,7 @@ import time
 
 import requests
 
+import eqtiming
 import jsonio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -143,7 +144,8 @@ def lists(key, date):
 
 def eq_event(event_id):
     """{stage id: {"name", "km", "laps", "rows": [[rider id, name, club, age class, status, ms, group, laps]]}}.
-    Anonymised riders (they asked EQ) keep their row with no name or club. A lap race is asked for
+    Anonymised riders (they asked EQ) keep their row with no name or club; riders in youth classes
+    (under 17, eqtiming.is_youth) are left out, as in eqtiming's own cache. A lap race is asked for
     each rider's last lap (round=0): without it EQ Timing gives the first passage of the finish line,
     one lap's time (see eqtiming._total). Ranking is by laps, then time."""
     e = _get(f"{EQ_LIVE}/Event/{event_id}")
@@ -155,6 +157,8 @@ def eq_event(event_id):
         rows = []
         for i in items:
             d = i["Deltaker"]
+            if eqtiming.is_youth((d.get("Klasse") or {}).get("Navn")):  # under 17: never stored (eqtiming owns the rule)
+                continue
             anon = d.get("Anonym")
             club = (d.get("Klubbnavn") or d.get("KlubbTeamFormatert") or (d.get("Klubb") or {}).get("Navn")
                     or ((d.get("Utover") or {}).get("Klubb") or {}).get("Navn") or "").strip()
