@@ -40511,7 +40511,7 @@
 },
 "eq:84024": {
 "date": "2026-09-17",
-"failed": "2026-11-17",
+"fetched": "2026-12-17",
 "level": "Regionritt",
 "name": "Landeveiscupen 2026 IF Frøy 17.09.2026",
 "organizer": "IF Frøy",
@@ -40574,7 +40574,7 @@
 },
 "eq:84159": {
 "date": "2026-09-12",
-"failed": "2026-11-17",
+"fetched": "2026-12-17",
 "level": "Regionritt",
 "name": "Prøve NM Master Tempo",
 "organizer": "Bergen CK",
