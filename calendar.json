@@ -3440,7 +3440,7 @@
 },
 "eq:18619": {
 "date": "2015-07-26",
-"failed": "2026-12-01",
+"failed": "2026-12-31",
 "level": "Turritt",
 "name": "Dametråkken",
 "organizer": "Grimstad SK",
@@ -4556,7 +4556,7 @@
 },
 "eq:20104": {
 "date": "2015-09-28",
-"failed": "2026-12-01",
+"failed": "2026-12-31",
 "level": "Trimritt",
 "name": "Åpent Smaalenene mesterskap i tempo",
 "organizer": "Smaalenene SK",
@@ -41708,7 +41708,7 @@
 },
 "rr:426407": {
 "date": "2026-10-25",
-"failed": "2026-12-01",
+"failed": "2026-12-31",
 "level": null,
 "name": "HOXCROSS - NC #6 - 2026",
 "organizer": null,
@@ -41762,7 +41762,7 @@
 "eq:2023": 252,
 "eq:2024": 248,
 "eq:2025": 240,
-"eq:2026": 250,
+"eq:2026": 251,
 "rr:2008": 0,
 "rr:2009": 0,
 "rr:2010": 0,
